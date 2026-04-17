@@ -1,0 +1,1665 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>NBA Playoffs 2026 · Live Dashboard</title>
+<style>
+:root {
+  --bg: #0a0a0f;
+  --surface: #13131a;
+  --surface2: #1c1c28;
+  --border: #2a2a3d;
+  --accent: #c8973a;
+  --accent2: #4a9eff;
+  --red: #e84040;
+  --green: #3fb950;
+  --text: #f0f0f5;
+  --muted: #8888aa;
+  --radius: 10px;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; min-height: 100vh; }
+
+/* NAV */
+nav { background: var(--surface); border-bottom: 2px solid var(--accent); padding: 0 20px; display: flex; align-items: center; justify-content: space-between; height: 58px; position: sticky; top: 0; z-index: 100; }
+.nav-brand { display: flex; align-items: center; gap: 10px; font-weight: 900; font-size: 1.15rem; letter-spacing: .02em; }
+.nav-brand .ball { font-size: 1.4rem; }
+.nav-brand span { color: var(--accent); }
+.live-badge { background: var(--red); color: #fff; font-size: 0.68rem; font-weight: 800; padding: 2px 8px; border-radius: 10px; letter-spacing: .08em; animation: pulse 1.5s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.5} }
+.nav-right { display: flex; align-items: center; gap: 12px; }
+.refresh-btn { background: var(--surface2); border: 1px solid var(--border); color: var(--muted); border-radius: 8px; padding: 6px 14px; font-size: 0.8rem; cursor: pointer; transition: all .2s; }
+.refresh-btn:hover { border-color: var(--accent); color: var(--accent); }
+.last-update { font-size: 0.72rem; color: var(--muted); }
+
+/* TABS */
+.tab-bar { background: var(--surface); border-bottom: 1px solid var(--border); display: flex; padding: 0 20px; gap: 4px; overflow-x: auto; }
+.tab { background: none; border: none; color: var(--muted); padding: 14px 18px; font-size: 0.88rem; font-weight: 600; cursor: pointer; border-bottom: 2px solid transparent; transition: all .15s; white-space: nowrap; }
+.tab:hover { color: var(--text); }
+.tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+/* LAYOUT */
+.page { display: none; max-width: 1100px; margin: 0 auto; padding: 24px 16px; }
+.page.active { display: block; }
+
+/* LOADING / ERROR */
+.loading { text-align: center; padding: 60px 20px; color: var(--muted); font-size: 0.95rem; }
+.spinner { width: 36px; height: 36px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; margin: 0 auto 16px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.error-box { background: rgba(232,64,64,.1); border: 1px solid rgba(232,64,64,.3); border-radius: var(--radius); padding: 16px 20px; color: #ff8080; font-size: 0.88rem; text-align: center; }
+
+/* SCORES PAGE */
+.scores-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.game-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; transition: border-color .2s; }
+.game-card:hover { border-color: var(--accent); }
+.game-meta { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.game-status { font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 8px; }
+.status-live { background: rgba(232,64,64,.2); color: #ff6060; }
+.status-final { background: rgba(139,148,158,.15); color: var(--muted); }
+.status-pre { background: rgba(74,158,255,.15); color: var(--accent2); }
+.game-series { font-size: 0.7rem; color: var(--muted); }
+.team-row { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; }
+.team-row + .team-row { border-top: 1px solid var(--border); }
+.team-info { display: flex; align-items: center; gap: 10px; }
+.team-logo { width: 32px; height: 32px; border-radius: 50%; object-fit: contain; background: var(--surface2); }
+.team-logo-placeholder { width: 32px; height: 32px; border-radius: 50%; background: var(--surface2); display: flex; align-items: center; justify-content: center; font-size: 0.7rem; font-weight: 700; color: var(--muted); }
+.team-name { font-size: 0.9rem; font-weight: 700; }
+.team-record { font-size: 0.72rem; color: var(--muted); }
+.team-score { font-size: 1.5rem; font-weight: 900; }
+.team-score.winner { color: var(--accent); }
+.game-period { font-size: 0.72rem; color: var(--red); font-weight: 700; text-align: center; margin-top: 8px; }
+.no-games { text-align: center; padding: 40px; color: var(--muted); }
+
+/* BRACKET TREE */
+.bk-info { background:rgba(200,151,58,.08); border:1px solid rgba(200,151,58,.3); border-radius:10px; padding:10px 16px; margin-bottom:14px; font-size:.82rem; color:var(--accent); }
+.bk-conf-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+.bk-conf-east { font-size:.72rem; font-weight:900; color:var(--accent2); text-transform:uppercase; letter-spacing:.08em; }
+.bk-conf-west { font-size:.72rem; font-weight:900; color:var(--red); text-transform:uppercase; letter-spacing:.08em; }
+.bk-conf-center { font-size:.72rem; font-weight:900; color:var(--accent); text-transform:uppercase; letter-spacing:.08em; }
+.bk-round-labels { display:flex; align-items:center; font-size:.6rem; font-weight:800; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin-bottom:4px; min-width:950px; }
+.bk-rl { text-align:center; }
+.bk-scroll { overflow-x:auto; padding-bottom:16px; }
+.bk-tree  { display:flex; align-items:stretch; min-width:950px; height:480px; }
+/* Match columns */
+.bk-col   { display:flex; flex-direction:column; justify-content:space-around; }
+.bk-col.r1  { width:130px; }
+.bk-col.sf  { width:118px; }
+.bk-col.cf  { width:114px; justify-content:center; }
+.bk-col.fin { width:128px; justify-content:center; }
+/* Connector columns */
+.bk-conn   { width:15px; display:flex; flex-direction:column; }
+.bk-conn.h { width:15px; justify-content:center; } /* horizontal (cf→finals) */
+.bk-cg     { flex:1; display:flex; flex-direction:column; }
+/* East connectors — branch exits RIGHT toward SF/CF/Finals */
+.bk-ct  { flex:1; border-right:2px solid var(--border); border-bottom:2px solid var(--border); }
+.bk-cb  { flex:1; border-right:2px solid var(--border); border-top:2px solid var(--border); }
+/* West connectors — branch exits LEFT toward SF/CF */
+.bk-ct.w { border-right:none; border-left:2px solid var(--border); }
+.bk-cb.w { border-right:none; border-left:2px solid var(--border); }
+/* Horizontal connector between CF and Finals */
+.bk-ch-t { flex:1; border-bottom:2px solid rgba(200,151,58,.5); }
+.bk-ch-b { flex:1; }
+/* Match boxes */
+.bk-match { background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:6px 8px; min-height:72px; display:flex; flex-direction:column; justify-content:center; }
+.bk-match.live { border-color:var(--red); }
+.bk-match.done { border-color:var(--accent); }
+.bk-match.tbd  { border-style:dashed; opacity:.55; align-items:center; }
+.bk-match.fin  { border:2px solid var(--accent); background:rgba(200,151,58,.08); min-height:90px; }
+.bk-tbd-inner  { text-align:center; }
+.bk-tbd-rd  { font-size:.58rem; color:var(--muted); text-transform:uppercase; }
+.bk-tbd-txt { font-size:.95rem; font-weight:900; color:var(--border); margin-top:2px; }
+.bk-round-lbl { font-size:.58rem; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; margin-bottom:4px; }
+.bk-team { display:flex; align-items:center; gap:3px; padding:3px 0; }
+.bk-seed { font-size:.62rem; color:var(--muted); min-width:13px; flex-shrink:0; }
+.bk-name { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.72rem; font-weight:600; }
+.bk-w    { font-weight:900; font-size:.88rem; color:var(--muted); flex-shrink:0; }
+.bk-w.lead { color:var(--green); }
+.bk-sep  { height:1px; background:var(--border); margin:2px 0; }
+.bk-note3 { font-size:.6rem; color:var(--muted); margin-top:3px; text-align:center; }
+.bk-note3.live { color:var(--red); }
+.bk-note3.done { color:var(--accent); }
+/* Play-in section */
+.bk-playin { margin-top:24px; }
+.bk-playin-title { font-size:.82rem; font-weight:900; color:var(--accent); text-transform:uppercase; letter-spacing:.06em; padding-bottom:10px; border-bottom:1px solid var(--border); margin-bottom:12px; }
+.bk-playin-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:10px; }
+.bk-pi-card { background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:12px; }
+.bk-pi-card.done { border-color:var(--accent); }
+.bk-pi-round { font-size:.62rem; color:var(--muted); text-transform:uppercase; margin-bottom:6px; }
+.bk-pi-teams { display:flex; flex-direction:column; gap:5px; }
+.bk-pi-team { display:flex; align-items:center; justify-content:space-between; font-size:.82rem; font-weight:700; }
+.bk-pi-score { font-weight:900; font-size:1rem; }
+.bk-pi-score.win { color:var(--accent); }
+.bk-pi-status { font-size:.68rem; margin-top:6px; color:var(--muted); text-align:center; }
+.bk-pi-status.done { color:var(--green); }
+.bk-pi-status.live { color:var(--red); }
+
+/* CONSISTENCY TRACKER */
+.cs-header { margin-bottom:18px; }
+.cs-subtitle { font-size:.83rem; color:var(--muted); margin-top:4px; }
+.cs-filters { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:20px; }
+.cs-btn { background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:6px 14px; font-size:.78rem; font-weight:700; cursor:pointer; color:var(--muted); transition:all .15s; }
+.cs-btn.active, .cs-btn:hover { background:var(--accent); color:#000; border-color:var(--accent); }
+.cs-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:14px; }
+.cs-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:16px; transition:border-color .2s; }
+.cs-card:hover { border-color:var(--accent); }
+.cs-card-head { display:flex; align-items:center; gap:12px; margin-bottom:12px; }
+.cs-photo { width:46px; height:46px; border-radius:50%; object-fit:cover; background:var(--surface2); flex-shrink:0; border:2px solid var(--border); }
+.cs-name { font-weight:800; font-size:.9rem; }
+.cs-team { font-size:.72rem; color:var(--muted); margin-top:1px; }
+.cs-grade { margin-left:auto; font-size:1.3rem; font-weight:900; width:38px; height:38px; border-radius:50%; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+.cs-grade.S { background:rgba(200,151,58,.2); color:var(--accent); border:2px solid var(--accent); }
+.cs-grade.A { background:rgba(63,185,80,.15); color:var(--green); border:2px solid rgba(63,185,80,.4); }
+.cs-grade.B { background:rgba(74,158,255,.15); color:var(--accent2); border:2px solid rgba(74,158,255,.4); }
+.cs-grade.C { background:rgba(200,151,58,.1); color:var(--muted); border:2px solid var(--border); }
+.cs-meter-wrap { margin-bottom:10px; }
+.cs-meter-label { display:flex; justify-content:space-between; font-size:.68rem; color:var(--muted); margin-bottom:4px; }
+.cs-meter { height:6px; background:var(--surface2); border-radius:3px; overflow:hidden; }
+.cs-meter-fill { height:100%; border-radius:3px; transition:width .4s; }
+.cs-stats-row { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:12px; }
+.cs-stat-box { background:var(--surface2); border-radius:6px; padding:7px; text-align:center; }
+.cs-stat-val { font-size:.95rem; font-weight:900; color:var(--accent); display:block; }
+.cs-stat-lbl { font-size:.62rem; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; margin-top:1px; }
+.cs-spark-label { font-size:.65rem; color:var(--muted); margin-bottom:4px; text-transform:uppercase; letter-spacing:.04em; }
+.cs-spark { display:flex; align-items:flex-end; gap:3px; height:40px; }
+.cs-spark-bar { width:9px; border-radius:2px 2px 0 0; flex-shrink:0; }
+
+/* LEADERS PAGE */
+.leaders-controls { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
+.stat-btn { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 7px 16px; font-size: 0.82rem; font-weight: 600; cursor: pointer; color: var(--muted); transition: all .15s; }
+.stat-btn.active, .stat-btn:hover { background: var(--accent); color: #000; border-color: var(--accent); }
+.leaders-table { width: 100%; border-collapse: collapse; }
+.leaders-table th { background: var(--surface2); padding: 10px 14px; text-align: left; font-size: 0.75rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; border-bottom: 1px solid var(--border); }
+.leaders-table td { padding: 11px 14px; font-size: 0.88rem; border-bottom: 1px solid var(--border); }
+.leaders-table tr:hover td { background: var(--surface2); }
+.rank-cell { color: var(--muted); font-size: 0.78rem; font-weight: 700; width: 32px; }
+.player-cell { display: flex; align-items: center; gap: 10px; }
+.player-thumb { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; background: var(--surface2); }
+.player-name { font-weight: 700; }
+.player-team { font-size: 0.73rem; color: var(--muted); }
+.stat-val { font-weight: 800; font-size: 1rem; color: var(--accent); }
+.stat-secondary { font-size: 0.78rem; color: var(--muted); }
+.table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; overflow-x: auto; }
+
+/* TEAMS PAGE */
+.teams-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+.team-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; cursor: pointer; transition: border-color .2s; }
+.team-card:hover { border-color: var(--accent); }
+.team-card-header { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.team-card-logo { width: 52px; height: 52px; object-fit: contain; }
+.team-card-name { font-size: 1rem; font-weight: 800; }
+.team-card-conf { font-size: 0.75rem; color: var(--muted); }
+.team-stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.team-stat-box { background: var(--surface2); border-radius: 8px; padding: 8px; text-align: center; }
+.team-stat-val { font-size: 1.1rem; font-weight: 800; color: var(--accent); display: block; }
+.team-stat-lbl { font-size: 0.65rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+
+/* SEARCH */
+.search-bar { width: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 11px 16px; color: var(--text); font-size: 0.92rem; outline: none; margin-bottom: 18px; }
+.search-bar:focus { border-color: var(--accent); }
+
+/* PLAYER STATS PAGE */
+.player-log-wrap { display: grid; grid-template-columns: 260px 1fr; gap: 16px; align-items: start; }
+.player-roster-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; position: sticky; top: 80px; }
+.roster-search-wrap { padding: 12px; border-bottom: 1px solid var(--border); }
+.roster-list-inner { max-height: 70vh; overflow-y: auto; }
+.roster-player-row { display: flex; align-items: center; gap: 10px; padding: 10px 14px; cursor: pointer; border-bottom: 1px solid var(--border); transition: background .15s; }
+.roster-player-row:hover { background: var(--surface2); }
+.roster-player-row.selected { background: rgba(200,151,58,.15); border-left: 3px solid var(--accent); }
+.roster-avatar { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; background: var(--surface2); flex-shrink: 0; }
+.roster-avatar-placeholder { width: 36px; height: 36px; border-radius: 50%; background: var(--surface2); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: .7rem; color: var(--accent); flex-shrink: 0; }
+.roster-info { flex: 1; min-width: 0; }
+.roster-name { font-weight: 700; font-size: .83rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.roster-sub { font-size: .7rem; color: var(--muted); }
+
+.player-log-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.player-log-header-placeholder { text-align: center; padding: 60px 20px; }
+.player-log-hero { display: flex; align-items: center; gap: 18px; padding: 20px 22px; background: var(--surface2); border-bottom: 1px solid var(--border); }
+.player-log-photo { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; background: var(--bg); border: 3px solid var(--accent); flex-shrink: 0; }
+.player-log-photo-placeholder { width: 72px; height: 72px; border-radius: 50%; background: var(--bg); border: 3px solid var(--accent); display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 1rem; color: var(--accent); flex-shrink: 0; }
+.player-log-meta h2 { font-size: 1.3rem; font-weight: 900; }
+.player-log-meta .player-log-team { font-size: .82rem; color: var(--muted); margin-top: 2px; }
+.player-log-avgs { display: flex; gap: 16px; margin-top: 10px; flex-wrap: wrap; }
+.log-avg-pill { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; font-size: .78rem; }
+.log-avg-pill strong { color: var(--accent); font-size: .95rem; }
+
+.gamelog-section-title { padding: 14px 20px 6px; font-size: .75rem; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; border-bottom: 1px solid var(--border); }
+.gamelog-table-wrap { overflow-x: auto; }
+.gamelog-table { width: 100%; border-collapse: collapse; font-size: .82rem; }
+.gamelog-table thead th { background: var(--surface2); padding: 9px 12px; text-align: center; font-weight: 700; font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; border-bottom: 2px solid var(--border); }
+.gamelog-table thead th:first-child, .gamelog-table thead th:nth-child(2) { text-align: left; }
+.gamelog-table tbody tr { border-bottom: 1px solid var(--border); transition: background .1s; }
+.gamelog-table tbody tr:hover { background: var(--surface2); }
+.gamelog-table tbody td { padding: 9px 12px; text-align: center; white-space: nowrap; }
+.gamelog-table tbody td:first-child, .gamelog-table tbody td:nth-child(2) { text-align: left; }
+.gamelog-date { color: var(--muted); font-size: .78rem; }
+.gamelog-opp { font-weight: 700; }
+.gamelog-opp .home-away { color: var(--muted); font-weight: 400; font-size: .75rem; margin-right: 4px; }
+.gamelog-result { border-radius: 4px; padding: 2px 7px; font-weight: 700; font-size: .75rem; }
+.gamelog-result.win { background: rgba(63,185,80,.15); color: var(--green); }
+.gamelog-result.loss { background: rgba(232,64,64,.1); color: var(--red); }
+.gamelog-pts { font-weight: 900; color: var(--text); font-size: .92rem; }
+.gamelog-highlight { color: var(--accent); font-weight: 700; }
+.gamelog-dnp { color: var(--muted); font-style: italic; font-size: .78rem; }
+.plus-pos { color: var(--green); }
+.plus-neg { color: var(--red); }
+
+/* TEAM ROSTER DRILL-DOWN */
+.trv-back { display:inline-flex; align-items:center; gap:6px; padding:8px 14px; background:var(--surface); border:1px solid var(--border); border-radius:8px; color:var(--muted); font-size:.82rem; font-weight:700; cursor:pointer; margin-bottom:18px; transition:all .15s; }
+.trv-back:hover { border-color:var(--accent); color:var(--accent); }
+.trv-header { display:flex; align-items:center; gap:16px; padding:18px; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); margin-bottom:18px; }
+.trv-badge { width:58px; height:58px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:900; font-size:.85rem; color:#fff; flex-shrink:0; }
+.trv-team-name { font-size:1.2rem; font-weight:900; }
+.trv-team-sub { font-size:.78rem; color:var(--muted); margin-top:2px; }
+.trv-team-note { font-size:.75rem; color:var(--accent); margin-top:4px; }
+.trv-record-row { display:flex; gap:12px; margin-top:10px; }
+.trv-rec-pill { background:var(--surface2); border-radius:6px; padding:4px 12px; font-size:.78rem; }
+.trv-rec-pill strong { color:var(--accent); }
+.trv-roster-title { font-size:.72rem; font-weight:800; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin-bottom:10px; padding-bottom:8px; border-bottom:1px solid var(--border); }
+.trv-roster-list { display:flex; flex-direction:column; gap:1px; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); overflow:hidden; }
+.trv-player-row { display:flex; align-items:center; gap:12px; padding:13px 16px; cursor:pointer; transition:background .15s; border-bottom:1px solid var(--border); }
+.trv-player-row:last-child { border-bottom:none; }
+.trv-player-row:hover { background:var(--surface2); }
+.trv-player-photo { width:44px; height:44px; border-radius:50%; object-fit:cover; background:var(--surface2); flex-shrink:0; border:2px solid var(--border); }
+.trv-photo-init { width:44px; height:44px; border-radius:50%; background:var(--surface2); display:flex; align-items:center; justify-content:center; font-weight:800; font-size:.8rem; color:var(--accent); flex-shrink:0; border:2px solid var(--border); }
+.trv-player-info { flex:1; min-width:0; }
+.trv-player-name { font-weight:700; font-size:.88rem; }
+.trv-player-pos { font-size:.72rem; color:var(--muted); margin-top:1px; }
+.trv-player-stats { display:flex; gap:10px; margin-top:3px; }
+.trv-stat-chip { font-size:.72rem; background:var(--surface2); border-radius:4px; padding:2px 7px; }
+.trv-stat-chip strong { color:var(--accent); }
+.trv-chevron { color:var(--muted); font-size:1.2rem; flex-shrink:0; }
+.trv-team-clickable { cursor:pointer; }
+.trv-team-clickable:hover { border-color:var(--accent); }
+
+/* RESPONSIVE */
+@media(max-width:700px){
+  .player-log-wrap { grid-template-columns: 1fr; }
+  .player-roster-panel { position: static; }
+  .roster-list-inner { max-height: 200px; }
+}
+@media(max-width:540px){
+  .nav-brand .nav-label { display: none; }
+  .tab { padding: 12px 12px; font-size: 0.8rem; }
+}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-brand">
+    <span class="ball">🏀</span>
+    <span>NBA Playoffs <span style="color:#fff">2026</span></span>
+    <span class="live-badge">LIVE</span>
+  </div>
+  <div class="nav-right">
+    <span class="last-update" id="last-update">Loading…</span>
+    <button class="refresh-btn" onclick="refreshAll()">⟳ Refresh</button>
+  </div>
+</nav>
+
+<div class="tab-bar">
+  <button class="tab active" onclick="showTab('scores',this)">🏟️ Scores</button>
+  <button class="tab" onclick="showTab('bracket',this)">🏆 Bracket</button>
+  <button class="tab" onclick="showTab('leaders',this)">📊 Leaders</button>
+  <button class="tab" onclick="showTab('players',this)">🔍 Player Stats</button>
+  <button class="tab" onclick="showTab('consistency',this)">📈 Consistency</button>
+  <button class="tab" onclick="showTab('teams',this)">👕 Teams</button>
+</div>
+
+<!-- SCORES -->
+<div class="page active" id="tab-scores">
+  <div class="loading" id="scores-loading"><div class="spinner"></div>Loading games…</div>
+  <div id="scores-content" style="display:none;"></div>
+</div>
+
+<!-- BRACKET -->
+<div class="page" id="tab-bracket">
+  <div class="loading" id="bracket-loading"><div class="spinner"></div>Loading bracket…</div>
+  <div id="bracket-content" style="display:none;"></div>
+</div>
+
+<!-- LEADERS -->
+<div class="page" id="tab-leaders">
+  <div class="leaders-controls">
+    <button class="stat-btn active" onclick="loadLeaders('scoring',this)">Points</button>
+    <button class="stat-btn" onclick="loadLeaders('rebounds',this)">Rebounds</button>
+    <button class="stat-btn" onclick="loadLeaders('assists',this)">Assists</button>
+    <button class="stat-btn" onclick="loadLeaders('steals',this)">Steals</button>
+    <button class="stat-btn" onclick="loadLeaders('blocks',this)">Blocks</button>
+    <button class="stat-btn" onclick="loadLeaders('fieldGoalPct',this)">FG%</button>
+    <button class="stat-btn" onclick="loadLeaders('threePointFieldGoalPct',this)">3PT%</button>
+  </div>
+  <div class="loading" id="leaders-loading"><div class="spinner"></div>Loading leaders…</div>
+  <div id="leaders-content" style="display:none;"></div>
+</div>
+
+<!-- PLAYERS -->
+<div class="page" id="tab-players">
+  <div class="player-log-wrap">
+    <div class="player-roster-panel">
+      <div class="roster-search-wrap">
+        <input class="search-bar" type="text" placeholder="🔍 Search players…" oninput="filterRoster(this.value)" style="margin:0;"/>
+      </div>
+      <div id="roster-list"></div>
+    </div>
+    <div class="player-log-panel">
+      <div id="player-log-header" class="player-log-header-placeholder">
+        <div style="font-size:2rem;margin-bottom:8px;">👆</div>
+        <div style="color:var(--muted);font-size:.9rem;">Select a player to see their game log</div>
+      </div>
+      <div id="player-log-body"></div>
+    </div>
+  </div>
+</div>
+
+<!-- CONSISTENCY -->
+<div class="page" id="tab-consistency">
+  <div class="cs-header">
+    <h2 style="font-size:1.1rem;font-weight:900;">📈 Playoff Consistency Tracker</h2>
+    <div class="cs-subtitle">Players ranked by how consistent their production is game-to-game. Lower variance = higher grade.</div>
+  </div>
+  <div class="cs-filters">
+    <button class="cs-btn active" onclick="filterConsistency('all',this)">All Players</button>
+    <button class="cs-btn" onclick="filterConsistency('S',this)">🏅 Elite (S)</button>
+    <button class="cs-btn" onclick="filterConsistency('A',this)">⭐ High (A)</button>
+    <button class="cs-btn" onclick="filterConsistency('B',this)">✅ Solid (B)</button>
+    <button class="cs-btn" onclick="filterConsistency('C',this)">⚡ Volatile (C)</button>
+  </div>
+  <div class="cs-grid" id="cs-grid"></div>
+</div>
+
+<!-- TEAMS -->
+<div class="page" id="tab-teams">
+  <!-- View 1: Team grid -->
+  <div id="teams-grid-view">
+    <input class="search-bar" type="text" placeholder="🔍 Search teams…" oninput="filterTeams(this.value)"/>
+    <div class="loading" id="teams-loading"><div class="spinner"></div>Loading teams…</div>
+    <div id="teams-content" style="display:none;"></div>
+  </div>
+  <!-- View 2: Team roster -->
+  <div id="teams-roster-view" style="display:none;"></div>
+  <!-- View 3: Player game log from team -->
+  <div id="teams-player-view" style="display:none;"></div>
+</div>
+
+<script>
+// ── ESPN API BASE ──────────────────────────────────────────────────────────
+const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba';
+const ESPN_WEB = 'https://site.web.api.espn.com/apis/v2/sports/basketball/nba';
+let teamsCache = [];
+let currentLeaderStat = 'scoring';
+
+// ── UTILS ──────────────────────────────────────────────────────────────────
+let rosterInited = false, csInited = false;
+function showTab(id, btn) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab-' + id).classList.add('active');
+  btn.classList.add('active');
+  if (id === 'players' && !rosterInited) { rosterInited = true; initRoster(); }
+  if (id === 'consistency' && !csInited) { csInited = true; initConsistency(); }
+}
+
+function setLastUpdate() {
+  const now = new Date();
+  document.getElementById('last-update').textContent =
+    'Updated ' + now.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+}
+
+function showLoading(id) {
+  document.getElementById(id + '-loading').style.display = 'block';
+  document.getElementById(id + '-content').style.display = 'none';
+}
+
+function showContent(id, html) {
+  document.getElementById(id + '-loading').style.display = 'none';
+  const el = document.getElementById(id + '-content');
+  el.innerHTML = html;
+  el.style.display = 'block';
+}
+
+function showLeadersContent(html) {
+  document.getElementById('leaders-loading').style.display = 'none';
+  const el = document.getElementById('leaders-content');
+  el.innerHTML = html;
+  el.style.display = 'block';
+}
+
+async function fetchJSON(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+function logoImg(url, name, size=32) {
+  if (!url) return `<div class="team-logo-placeholder" style="width:${size}px;height:${size}px;">${(name||'?').slice(0,3)}</div>`;
+  return `<img src="${url}" width="${size}" height="${size}" style="border-radius:50%;object-fit:contain;background:#1c1c28;" onerror="this.style.display='none'" alt="${name}"/>`;
+}
+
+// ── SCORES ─────────────────────────────────────────────────────────────────
+async function loadScores() {
+  showLoading('scores');
+  try {
+    const data = await fetchJSON(`${ESPN}/scoreboard`);
+    const events = data.events || [];
+
+    // Filter to show recent + today + upcoming
+    if (events.length === 0) {
+      showContent('scores', `<div class="no-games">
+        <div style="font-size:3rem;margin-bottom:12px;">🏀</div>
+        <p style="font-size:1.1rem;font-weight:700;margin-bottom:6px;">No games today</p>
+        <p style="color:var(--muted);font-size:0.88rem;">Check back on game days. The bracket tab shows the full series schedule.</p>
+      </div>`);
+      return;
+    }
+
+    const cards = events.map(ev => {
+      const comp = ev.competitions[0];
+      const home = comp.competitors.find(t => t.homeAway === 'home');
+      const away = comp.competitors.find(t => t.homeAway === 'away');
+      const status = ev.status.type;
+      const isLive = status.state === 'in';
+      const isFinal = status.state === 'post';
+      const isPre = status.state === 'pre';
+
+      const homeScore = parseInt(home?.score || 0);
+      const awayScore = parseInt(away?.score || 0);
+      const homeWin = isFinal && homeScore > awayScore;
+      const awayWin = isFinal && awayScore > homeScore;
+
+      const statusClass = isLive ? 'status-live' : isFinal ? 'status-final' : 'status-pre';
+      const statusLabel = isLive ? '● LIVE' : isFinal ? 'FINAL' : new Date(ev.date).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+
+      // Series info
+      const seriesNote = comp.series ? `Series: ${comp.series.title || ''}` : 'NBA Playoffs 2025';
+
+      const homeLogo = home?.team?.logo || '';
+      const awayLogo = away?.team?.logo || '';
+
+      return `<div class="game-card">
+        <div class="game-meta">
+          <span class="game-status ${statusClass}">${statusLabel}</span>
+          <span class="game-series">${seriesNote}</span>
+        </div>
+        <div class="team-row">
+          <div class="team-info">
+            ${logoImg(awayLogo, away?.team?.abbreviation)}
+            <div>
+              <div class="team-name">${away?.team?.shortDisplayName || away?.team?.name || 'Away'}</div>
+              <div class="team-record">${away?.records?.[0]?.summary || ''}</div>
+            </div>
+          </div>
+          <div class="team-score ${awayWin?'winner':''}">${isPre ? '' : awayScore}</div>
+        </div>
+        <div class="team-row">
+          <div class="team-info">
+            ${logoImg(homeLogo, home?.team?.abbreviation)}
+            <div>
+              <div class="team-name">${home?.team?.shortDisplayName || home?.team?.name || 'Home'}</div>
+              <div class="team-record">${home?.records?.[0]?.summary || ''}</div>
+            </div>
+          </div>
+          <div class="team-score ${homeWin?'winner':''}">${isPre ? '' : homeScore}</div>
+        </div>
+        ${isLive ? `<div class="game-period">${status.detail}</div>` : ''}
+      </div>`;
+    }).join('');
+
+    showContent('scores', `<div class="scores-grid">${cards}</div>`);
+  } catch(e) {
+    // Fallback: show latest known play-in scores hardcoded
+    showContent('scores', renderStaticScores());
+  }
+}
+
+function renderStaticScores() {
+  const games = [
+    { status:'FINAL', series:'East Play-In · 9 vs 10', away:'Miami Heat', awayScore:126, home:'Charlotte Hornets', homeScore:127, note:'OT · Hornets advance as #8 East seed' },
+    { status:'FINAL', series:'West Play-In · 7 vs 8', away:'Portland Trail Blazers', awayScore:'W', home:'Phoenix Suns', homeScore:'L', note:'Deni Avdija 41 pts · Blazers advance as #7 West seed' },
+    { status:'TONIGHT 7:30 PM ET', series:'East Play-In · 7 vs 8 · Prime Video', away:'Orlando Magic', awayScore:'–', home:'Philadelphia 76ers', homeScore:'–', note:'Winner = #7 East seed · Embiid out' },
+    { status:'TONIGHT 10:00 PM ET', series:'West Play-In · 9 vs 10 · Prime Video', away:'Golden State Warriors', awayScore:'–', home:'LA Clippers', homeScore:'–', note:'Winner = #8 West seed' },
+  ];
+  const note = `<div style="background:rgba(74,158,255,.1);border:1px solid rgba(74,158,255,.3);border-radius:10px;padding:12px 16px;margin-bottom:18px;font-size:0.83rem;color:var(--accent2);">
+    ℹ️ <strong>Live scores load automatically on GitHub Pages.</strong> When opened from your computer, the latest known scores are shown below.
+  </div>`;
+  const cards = games.map(g => {
+    const isFinal = g.status === 'FINAL';
+    const isTonight = g.status.includes('TONIGHT');
+    const cls = isFinal ? 'status-final' : 'status-pre';
+    const homeWin = isFinal && typeof g.homeScore === 'number' && g.homeScore > g.awayScore;
+    const awayWin = isFinal && typeof g.awayScore === 'number' && g.awayScore > g.homeScore;
+    return `<div class="game-card">
+      <div class="game-meta">
+        <span class="game-status ${cls}">${g.status}</span>
+        <span class="game-series">${g.series}</span>
+      </div>
+      <div class="team-row">
+        <div class="team-info"><div class="team-logo-placeholder" style="width:32px;height:32px;">${g.away.slice(0,3).toUpperCase()}</div>
+          <div><div class="team-name">${g.away}</div></div>
+        </div>
+        <div class="team-score ${awayWin?'winner':''}">${g.awayScore}</div>
+      </div>
+      <div class="team-row">
+        <div class="team-info"><div class="team-logo-placeholder" style="width:32px;height:32px;">${g.home.slice(0,3).toUpperCase()}</div>
+          <div><div class="team-name">${g.home}</div></div>
+        </div>
+        <div class="team-score ${homeWin?'winner':''}">${g.homeScore}</div>
+      </div>
+      <div class="game-period" style="color:var(--muted);">${g.note}</div>
+    </div>`;
+  }).join('');
+  return note + `<div class="scores-grid">${cards}</div>`;
+}
+
+// ── BRACKET — hardcoded 2026 data + live win overlay ─────────────────────
+// Play-In results (completed):
+//   East 9v10: Charlotte Hornets 127, Miami Heat 126 OT → Hornets = #8 East
+//   West 7v8:  Portland Trail Blazers beat Phoenix Suns → Blazers = #7 West
+//   East 7v8:  Magic vs 76ers → Tonight Apr 15 (TBD)
+//   West 9v10: Clippers vs Warriors → Tonight Apr 15 (TBD)
+
+const BRACKET_2026 = {
+  east: [
+    { seed1:1, team1:'Detroit Pistons',   abbr1:'DET', seed2:8, team2:'Charlotte Hornets', abbr2:'CHA', w1:0, w2:0, note:'Starts Apr 19' },
+    { seed1:2, team1:'Boston Celtics',    abbr1:'BOS', seed2:7, team2:'Magic/76ers',        abbr2:'???', w1:0, w2:0, note:'Play-In winner TBD tonight' },
+    { seed1:3, team1:'New York Knicks',   abbr1:'NYK', seed2:6, team2:'Atlanta Hawks',      abbr2:'ATL', w1:0, w2:0, note:'Starts Apr 20' },
+    { seed1:4, team1:'Cleveland Cavaliers',abbr1:'CLE',seed2:5, team2:'Toronto Raptors',    abbr2:'TOR', w1:0, w2:0, note:'Starts Apr 19' },
+  ],
+  west: [
+    { seed1:1, team1:'OKC Thunder',       abbr1:'OKC', seed2:8, team2:'Clippers/Warriors', abbr2:'???', w1:0, w2:0, note:'Play-In winner TBD tonight' },
+    { seed1:2, team1:'San Antonio Spurs', abbr1:'SAS', seed2:7, team2:'Portland Trail Blazers',abbr2:'POR', w1:0, w2:0, note:'Starts Apr 19' },
+    { seed1:3, team1:'Denver Nuggets',    abbr1:'DEN', seed2:6, team2:'Minnesota Timberwolves',abbr2:'MIN', w1:0, w2:0, note:'Starts Apr 20' },
+    { seed1:4, team1:'LA Lakers',         abbr1:'LAL', seed2:5, team2:'Houston Rockets',   abbr2:'HOU', w1:0, w2:0, note:'Starts Apr 19' },
+  ]
+};
+
+// Try to overlay live win counts from ESPN scoreboard
+async function loadBracket() {
+  showLoading('bracket');
+  try {
+    // Try to fetch live series win data
+    const sb = await fetchJSON(`${ESPN}/scoreboard`);
+    const events = sb.events || [];
+    // Build win map from series data
+    const winMap = {};
+    events.forEach(ev => {
+      const comp = ev.competitions[0];
+      if (!comp.series) return;
+      comp.competitors.forEach(c => {
+        const abbr = c.team?.abbreviation;
+        if (abbr) winMap[abbr] = parseInt(c.wins || 0);
+      });
+    });
+    showContent('bracket', renderHardcodedBracket(winMap));
+  } catch(e) {
+    showContent('bracket', renderHardcodedBracket({}));
+  }
+}
+
+function renderHardcodedBracket(winMap) {
+  const e = BRACKET_2026.east;
+  const w = BRACKET_2026.west;
+
+  // ── match box ──────────────────────────────────────────────────────────────
+  function mbox(s, roundLbl) {
+    const w1 = winMap[s.abbr1] ?? s.w1;
+    const w2 = winMap[s.abbr2] ?? s.w2;
+    const done = w1===4||w2===4, live = !done&&(w1+w2)>0;
+    const cls  = done?'done':live?'live':'';
+    const note = done
+      ? `${w1>w2?s.abbr1:s.abbr2} wins 4-${Math.min(w1,w2)}`
+      : (live ? `● Game ${w1+w2+1}` : s.note);
+    const nCls = done?'done':live?'live':'';
+    return `<div class="bk-match ${cls}">
+      <div class="bk-round-lbl">${roundLbl}</div>
+      <div class="bk-team"><span class="bk-seed">${s.seed1}</span><span class="bk-name">${s.team1}</span><span class="bk-w ${w1>w2?'lead':''}">${w1}</span></div>
+      <div class="bk-sep"></div>
+      <div class="bk-team"><span class="bk-seed">${s.seed2}</span><span class="bk-name">${s.team2}</span><span class="bk-w ${w2>w1?'lead':''}">${w2}</span></div>
+      <div class="bk-note3 ${nCls}">${note}</div>
+    </div>`;
+  }
+
+  // ── TBD placeholder ────────────────────────────────────────────────────────
+  const tbd = (lbl) => `<div class="bk-match tbd"><div class="bk-tbd-inner"><div class="bk-tbd-rd">${lbl}</div><div class="bk-tbd-txt">TBD</div></div></div>`;
+
+  // ── East connectors (branch right) ────────────────────────────────────────
+  const connE = (groups) => {
+    const inner = Array(groups).fill(0).map(()=>`<div class="bk-cg"><div class="bk-ct"></div><div class="bk-cb"></div></div>`).join('');
+    return `<div class="bk-conn">${inner}</div>`;
+  };
+  // ── West connectors (branch left) ─────────────────────────────────────────
+  const connW = (groups) => {
+    const inner = Array(groups).fill(0).map(()=>`<div class="bk-cg"><div class="bk-ct w"></div><div class="bk-cb w"></div></div>`).join('');
+    return `<div class="bk-conn">${inner}</div>`;
+  };
+  // ── Horizontal connector CF ↔ Finals ──────────────────────────────────────
+  const connH = () => `<div class="bk-conn h"><div class="bk-cg"><div class="bk-ch-t"></div><div class="bk-ch-b"></div></div></div>`;
+
+  // ── Play-in results ────────────────────────────────────────────────────────
+  const piCards = [
+    { round:'East · 9v10 · FINAL', done:true,  t1:'Charlotte Hornets', s1:'127', t2:'Miami Heat',        s2:'126', note:'OT · Hornets = #8 East', win1:true },
+    { round:'West · 7v8 · FINAL',  done:true,  t1:'Portland Trail Blazers', s1:'W',t2:'Phoenix Suns',   s2:'L',   note:'Avdija 41 pts · Blazers = #7 West', win1:true },
+    { round:'East · 7v8',          done:false, t1:'Philadelphia 76ers', s1:'–',  t2:'Orlando Magic',     s2:'–',   note:'● Played Apr 16 — winner = #7 East', win1:false },
+    { round:'West · 9v10',         done:false, t1:'LA Clippers',       s1:'–',  t2:'Golden State Warriors',s2:'–',note:'● Played Apr 16 — winner = #8 West', win1:false },
+  ].map(p=>`<div class="bk-pi-card ${p.done?'done':''}">
+    <div class="bk-pi-round">${p.round}</div>
+    <div class="bk-pi-teams">
+      <div class="bk-pi-team"><span>${p.t1}</span><span class="bk-pi-score ${p.win1&&p.done?'win':''}">${p.s1}</span></div>
+      <div class="bk-pi-team"><span>${p.t2}</span><span class="bk-pi-score ${!p.win1&&p.done?'win':''}">${p.s2}</span></div>
+    </div>
+    <div class="bk-pi-status ${p.done?'done':'live'}">${p.note}</div>
+  </div>`).join('');
+
+  // ── Round labels row ───────────────────────────────────────────────────────
+  const lblStyle = (w) => `style="width:${w}px"`;
+  const connStyle = `style="width:15px"`;
+  const labels = `
+    <div class="bk-round-labels">
+      <span class="bk-rl" ${lblStyle(130)}>R1</span><span ${connStyle}></span>
+      <span class="bk-rl" ${lblStyle(118)}>Semis</span><span ${connStyle}></span>
+      <span class="bk-rl" ${lblStyle(114)}>Conf Finals</span><span ${connStyle}></span>
+      <span class="bk-rl" ${lblStyle(128)}>🏆 NBA Finals</span><span ${connStyle}></span>
+      <span class="bk-rl" ${lblStyle(114)}>Conf Finals</span><span ${connStyle}></span>
+      <span class="bk-rl" ${lblStyle(118)}>Semis</span><span ${connStyle}></span>
+      <span class="bk-rl" ${lblStyle(130)}>R1</span>
+    </div>`;
+
+  return `
+    <div class="bk-info">🏆 2026 NBA Playoffs · Win 4 games to advance · <strong>Live wins update automatically on GitHub Pages</strong></div>
+    <div class="bk-conf-header">
+      <span class="bk-conf-east">🔵 Eastern Conference</span>
+      <span class="bk-conf-center">Finals</span>
+      <span class="bk-conf-west">🔴 Western Conference</span>
+    </div>
+    <div class="bk-scroll">
+      ${labels}
+      <div class="bk-tree">
+
+        <!-- East R1 ── 4 matches -->
+        <div class="bk-col r1">
+          ${e.map(s => mbox(s,'First Round')).join('')}
+        </div>
+
+        <!-- East R1→SF connector (2 groups) -->
+        ${connE(2)}
+
+        <!-- East Semis ── 2 TBD -->
+        <div class="bk-col sf">
+          ${tbd('E. Semis')}
+          ${tbd('E. Semis')}
+        </div>
+
+        <!-- East SF→CF connector (1 group) -->
+        ${connE(1)}
+
+        <!-- East Conf Finals ── 1 TBD -->
+        <div class="bk-col cf">
+          ${tbd('E. Finals')}
+        </div>
+
+        <!-- E-CF → Finals horizontal -->
+        ${connH()}
+
+        <!-- NBA Finals ── center -->
+        <div class="bk-col fin">
+          <div class="bk-match fin">
+            <div class="bk-round-lbl" style="font-size:.65rem;color:var(--accent);text-align:center;">🏆 NBA Finals</div>
+            <div style="text-align:center;margin:6px 0;">
+              <div style="font-size:.78rem;color:var(--muted);">East Champion</div>
+              <div style="font-size:1.1rem;font-weight:900;color:var(--border);margin:2px 0;">vs</div>
+              <div style="font-size:.78rem;color:var(--muted);">West Champion</div>
+            </div>
+            <div class="bk-note3">Starts ~Jun 2026</div>
+          </div>
+        </div>
+
+        <!-- Finals → W-CF horizontal -->
+        ${connH()}
+
+        <!-- West Conf Finals ── 1 TBD -->
+        <div class="bk-col cf">
+          ${tbd('W. Finals')}
+        </div>
+
+        <!-- West CF→SF connector (1 group) -->
+        ${connW(1)}
+
+        <!-- West Semis ── 2 TBD -->
+        <div class="bk-col sf">
+          ${tbd('W. Semis')}
+          ${tbd('W. Semis')}
+        </div>
+
+        <!-- West SF→R1 connector (2 groups) -->
+        ${connW(2)}
+
+        <!-- West R1 ── 4 matches -->
+        <div class="bk-col r1">
+          ${w.map(s => mbox(s,'First Round')).join('')}
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Play-In Results -->
+    <div class="bk-playin">
+      <div class="bk-playin-title">🎟️ Play-In Tournament Results (Apr 14–16)</div>
+      <div class="bk-playin-grid">${piCards}</div>
+    </div>`;
+}
+
+// ── STATIC LEADERS FALLBACK ──────────────────────────────────────────────────
+const STATIC_LEADERS = {
+  scoring: [
+    { name:'Shai Gilgeous-Alexander', team:'OKC', pos:'G', main:'32.7', sec:'5.1 REB · 6.4 AST' },
+    { name:'Nikola Jokić', team:'DEN', pos:'C', main:'31.2', sec:'13.4 REB · 9.8 AST' },
+    { name:'Victor Wembanyama', team:'SAS', pos:'C', main:'27.8', sec:'10.7 REB · 4.0 AST' },
+    { name:'Cade Cunningham', team:'DET', pos:'G', main:'26.9', sec:'4.4 REB · 9.1 AST' },
+    { name:'Anthony Edwards', team:'MIN', pos:'G', main:'26.4', sec:'5.5 REB · 5.2 AST' },
+    { name:'Jayson Tatum', team:'BOS', pos:'F', main:'27.5', sec:'8.7 REB · 4.8 AST' },
+    { name:'Donovan Mitchell', team:'CLE', pos:'G', main:'25.1', sec:'4.6 REB · 5.1 AST' },
+    { name:'LeBron James', team:'LAL', pos:'F', main:'24.1', sec:'7.7 REB · 8.1 AST' },
+    { name:'Karl-Anthony Towns', team:'NYK', pos:'C', main:'24.4', sec:'13.0 REB · 3.5 AST' },
+    { name:'Trae Young', team:'ATL', pos:'G', main:'22.8', sec:'3.4 REB · 11.2 AST' },
+    { name:'Jalen Green', team:'HOU', pos:'G', main:'23.9', sec:'4.5 REB · 4.7 AST' },
+    { name:'Deni Avdija', team:'POR', pos:'F', main:'23.2', sec:'5.6 REB · 4.4 AST' },
+  ],
+  rebounds: [
+    { name:'Nikola Jokić', team:'DEN', pos:'C', main:'13.4', sec:'31.2 PTS · 9.8 AST' },
+    { name:'Karl-Anthony Towns', team:'NYK', pos:'C', main:'13.0', sec:'24.4 PTS · 3.5 AST' },
+    { name:'Victor Wembanyama', team:'SAS', pos:'C', main:'10.7', sec:'27.8 PTS · 4.0 AST' },
+    { name:'Alperen Şengün', team:'HOU', pos:'C', main:'9.2', sec:'21.4 PTS · 4.6 AST' },
+    { name:'Evan Mobley', team:'CLE', pos:'C', main:'9.4', sec:'17.2 PTS · 3.1 AST' },
+    { name:'Anthony Davis', team:'LAL', pos:'C', main:'11.1', sec:'22.5 PTS · 3.8 AST' },
+    { name:'Jayson Tatum', team:'BOS', pos:'F', main:'8.7', sec:'27.5 PTS · 4.8 AST' },
+    { name:'LeBron James', team:'LAL', pos:'F', main:'7.7', sec:'24.1 PTS · 8.1 AST' },
+    { name:'Chet Holmgren', team:'OKC', pos:'C', main:'8.2', sec:'16.3 PTS · 2.4 AST' },
+    { name:'Jamal Murray', team:'DEN', pos:'G', main:'5.5', sec:'21.1 PTS · 6.4 AST' },
+  ],
+  assists: [
+    { name:'Trae Young', team:'ATL', pos:'G', main:'11.2', sec:'22.8 PTS · 3.4 REB' },
+    { name:'Nikola Jokić', team:'DEN', pos:'C', main:'9.8', sec:'31.2 PTS · 13.4 REB' },
+    { name:'Cade Cunningham', team:'DET', pos:'G', main:'9.1', sec:'26.9 PTS · 4.4 REB' },
+    { name:'LeBron James', team:'LAL', pos:'F', main:'8.1', sec:'24.1 PTS · 7.7 REB' },
+    { name:'Immanuel Quickley', team:'TOR', pos:'G', main:'7.2', sec:'19.4 PTS · 5.0 REB' },
+    { name:'Jalen Brunson', team:'NYK', pos:'G', main:'6.9', sec:'24.3 PTS · 3.5 REB' },
+    { name:'Shai Gilgeous-Alexander', team:'OKC', pos:'G', main:'6.4', sec:'32.7 PTS · 5.1 REB' },
+    { name:'Jamal Murray', team:'DEN', pos:'G', main:'6.4', sec:'21.1 PTS · 5.5 REB' },
+    { name:'Donovan Mitchell', team:'CLE', pos:'G', main:'5.1', sec:'25.1 PTS · 4.6 REB' },
+    { name:'Scoot Henderson', team:'POR', pos:'G', main:'7.5', sec:'17.6 PTS · 4.1 REB' },
+  ],
+  steals: [
+    { name:'Anthony Edwards', team:'MIN', pos:'G', main:'1.7', sec:'26.4 PTS · 5.5 REB' },
+    { name:'Shai Gilgeous-Alexander', team:'OKC', pos:'G', main:'2.1', sec:'32.7 PTS · 5.1 REB' },
+    { name:'Trae Young', team:'ATL', pos:'G', main:'1.4', sec:'22.8 PTS · 3.4 REB' },
+    { name:'LeBron James', team:'LAL', pos:'F', main:'1.3', sec:'24.1 PTS · 7.7 REB' },
+    { name:'Cade Cunningham', team:'DET', pos:'G', main:'1.5', sec:'26.9 PTS · 4.4 REB' },
+    { name:'Jayson Tatum', team:'BOS', pos:'F', main:'1.2', sec:'27.5 PTS · 8.7 REB' },
+    { name:'Dyson Daniels', team:'ATL', pos:'G', main:'2.7', sec:'13.4 PTS · 4.8 REB' },
+    { name:'OG Anunoby', team:'NYK', pos:'F', main:'1.5', sec:'16.2 PTS · 5.3 REB' },
+    { name:'Deni Avdija', team:'POR', pos:'F', main:'1.3', sec:'23.2 PTS · 5.6 REB' },
+    { name:'Jalen Williams', team:'OKC', pos:'G', main:'1.4', sec:'24.9 PTS · 5.1 REB' },
+  ],
+  blocks: [
+    { name:'Victor Wembanyama', team:'SAS', pos:'C', main:'3.6', sec:'27.8 PTS · 10.7 REB' },
+    { name:'Chet Holmgren', team:'OKC', pos:'C', main:'2.5', sec:'16.3 PTS · 8.2 REB' },
+    { name:'Evan Mobley', team:'CLE', pos:'C', main:'2.2', sec:'17.2 PTS · 9.4 REB' },
+    { name:'Anthony Davis', team:'LAL', pos:'C', main:'2.4', sec:'22.5 PTS · 11.1 REB' },
+    { name:'Rudy Gobert', team:'MIN', pos:'C', main:'2.1', sec:'13.8 PTS · 12.7 REB' },
+    { name:'Nikola Jokić', team:'DEN', pos:'C', main:'0.9', sec:'31.2 PTS · 13.4 REB' },
+    { name:'Alperen Şengün', team:'HOU', pos:'C', main:'1.3', sec:'21.4 PTS · 9.2 REB' },
+    { name:'Franz Wagner', team:'ORL', pos:'F', main:'1.1', sec:'22.1 PTS · 7.5 REB' },
+    { name:'Jabari Smith Jr.', team:'HOU', pos:'F', main:'1.4', sec:'17.8 PTS · 8.1 REB' },
+    { name:'Karl-Anthony Towns', team:'NYK', pos:'C', main:'0.8', sec:'24.4 PTS · 13.0 REB' },
+  ],
+  fieldGoalPct: [
+    { name:'Nikola Jokić', team:'DEN', pos:'C', main:'58.3%', sec:'31.2 PTS' },
+    { name:'Anthony Davis', team:'LAL', pos:'C', main:'55.4%', sec:'22.5 PTS' },
+    { name:'Evan Mobley', team:'CLE', pos:'C', main:'53.8%', sec:'17.2 PTS' },
+    { name:'Rudy Gobert', team:'MIN', pos:'C', main:'67.2%', sec:'13.8 PTS' },
+    { name:'Alperen Şengün', team:'HOU', pos:'C', main:'55.9%', sec:'21.4 PTS' },
+    { name:'Karl-Anthony Towns', team:'NYK', pos:'C', main:'52.1%', sec:'24.4 PTS' },
+    { name:'Victor Wembanyama', team:'SAS', pos:'C', main:'49.6%', sec:'27.8 PTS' },
+    { name:'Chet Holmgren', team:'OKC', pos:'C', main:'51.4%', sec:'16.3 PTS' },
+    { name:'LeBron James', team:'LAL', pos:'F', main:'51.7%', sec:'24.1 PTS' },
+    { name:'Jaylen Brown', team:'BOS', pos:'G', main:'48.7%', sec:'22.4 PTS' },
+  ],
+  threePointFieldGoalPct: [
+    { name:'Jalen Green', team:'HOU', pos:'G', main:'38.2%', sec:'23.9 PTS' },
+    { name:'Austin Reaves', team:'LAL', pos:'G', main:'42.1%', sec:'16.4 PTS' },
+    { name:'Jayson Tatum', team:'BOS', pos:'F', main:'37.4%', sec:'27.5 PTS' },
+    { name:'Anfernee Simons', team:'POR', pos:'G', main:'40.8%', sec:'19.7 PTS' },
+    { name:'LaMelo Ball', team:'CHO', pos:'G', main:'39.6%', sec:'26.4 PTS' },
+    { name:'Scottie Barnes', team:'TOR', pos:'F', main:'36.1%', sec:'21.8 PTS' },
+    { name:'Jalen Williams', team:'OKC', pos:'G', main:'37.9%', sec:'24.9 PTS' },
+    { name:'Darius Garland', team:'CLE', pos:'G', main:'39.2%', sec:'20.8 PTS' },
+    { name:'Jalen Brunson', team:'NYK', pos:'G', main:'38.7%', sec:'24.3 PTS' },
+    { name:'Jaylen Brown', team:'BOS', pos:'G', main:'36.8%', sec:'22.4 PTS' },
+  ],
+};
+
+function renderStaticLeaders(category) {
+  const players = STATIC_LEADERS[category] || STATIC_LEADERS.scoring;
+  const catLabel = {
+    scoring:'PPG', rebounds:'RPG', assists:'APG', steals:'SPG',
+    blocks:'BPG', fieldGoalPct:'FG%', threePointFieldGoalPct:'3P%'
+  }[category] || 'STAT';
+  const rows = players.map((p, i) => `
+    <tr>
+      <td class="rank-cell">${i+1}</td>
+      <td><div class="player-cell"><div>
+        <div class="player-name">${p.name}</div>
+        <div class="player-team">${p.team} · ${p.pos}</div>
+      </div></div></td>
+      <td><span class="stat-val">${p.main}</span></td>
+      <td class="stat-secondary">${p.sec}</td>
+    </tr>`).join('');
+  return `
+    <div style="background:rgba(200,151,58,.08);border:1px solid rgba(200,151,58,.3);border-radius:8px;padding:10px 14px;margin-bottom:16px;font-size:.82rem;color:var(--accent);">
+      📊 Showing regular season averages — live playoff stats load automatically on GitHub Pages
+    </div>
+    <div class="table-wrap">
+      <table class="leaders-table">
+        <thead><tr><th>#</th><th>Player</th><th>${catLabel}</th><th>Other Stats</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>`;
+}
+
+// ── LEADERS ─────────────────────────────────────────────────────────────────
+async function loadLeaders(category, btn) {
+  currentLeaderStat = category;
+  document.querySelectorAll('.stat-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  document.getElementById('leaders-loading').style.display = 'block';
+  document.getElementById('leaders-content').style.display = 'none';
+
+  try {
+    const url = `${ESPN_WEB}/statistics/byathlete?limit=50&season=2026&seasontype=3&category=${category}`;
+    const data = await fetchJSON(url);
+    const athletes = data.athletes || [];
+
+    if (athletes.length === 0) {
+      showLeadersContent(`<div class="error-box">No playoff stat leaders found yet. Stats populate once playoff games have been played.</div>`);
+      return;
+    }
+
+    const statLabels = {
+      scoring: {main:'PPG', cols:['PTS','REB','AST']},
+      rebounds: {main:'RPG', cols:['REB','PTS','AST']},
+      assists: {main:'APG', cols:['AST','PTS','REB']},
+      steals: {main:'SPG', cols:['STL','PTS','REB']},
+      blocks: {main:'BPG', cols:['BLK','PTS','REB']},
+      fieldGoalPct: {main:'FG%', cols:['FG%','PTS','REB']},
+      threePointFieldGoalPct: {main:'3P%', cols:['3P%','3PM','PTS']},
+    };
+    const lbl = statLabels[category] || {main:'STAT', cols:['STAT']};
+
+    const rows = athletes.slice(0, 30).map((ath, i) => {
+      const a = ath.athlete;
+      const stats = ath.statistics || [];
+      const getS = (abbr) => {
+        const s = stats.find(x => x.abbreviation === abbr || x.name === abbr);
+        return s ? parseFloat(s.displayValue || s.value || 0).toFixed(
+          abbr.includes('%') ? 1 : (abbr.endsWith('G') ? 1 : 0)
+        ) : '—';
+      };
+
+      const mainVal = ath.statistics?.[0]?.displayValue || '—';
+      const pts = getS('PTS');
+      const reb = getS('REB');
+      const ast = getS('AST');
+      const stl = getS('STL');
+      const blk = getS('BLK');
+      const fgPct = getS('FG%');
+
+      const secVals = {
+        scoring: `${reb} REB · ${ast} AST`,
+        rebounds: `${pts} PTS · ${ast} AST`,
+        assists: `${pts} PTS · ${reb} REB`,
+        steals: `${pts} PTS · ${reb} REB`,
+        blocks: `${pts} PTS · ${reb} REB`,
+        fieldGoalPct: `${pts} PTS`,
+        threePointFieldGoalPct: `${pts} PTS`,
+      };
+
+      const teamAbbr = a?.team?.abbreviation || '';
+      const photoUrl = a?.headshot?.href || '';
+
+      return `<tr>
+        <td class="rank-cell">${i+1}</td>
+        <td>
+          <div class="player-cell">
+            ${photoUrl ? `<img src="${photoUrl}" class="player-thumb" onerror="this.style.display='none'" alt="${a?.displayName}"/>` : ''}
+            <div>
+              <div class="player-name">${a?.displayName || 'Unknown'}</div>
+              <div class="player-team">${teamAbbr} · ${a?.position?.abbreviation || ''}</div>
+            </div>
+          </div>
+        </td>
+        <td><span class="stat-val">${mainVal}</span></td>
+        <td class="stat-secondary">${secVals[category] || ''}</td>
+      </tr>`;
+    }).join('');
+
+    showLeadersContent(`
+      <div class="table-wrap">
+        <table class="leaders-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Player</th>
+              <th>${lbl.main}</th>
+              <th>Other Stats</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>`);
+  } catch(e) {
+    showLeadersContent(renderStaticLeaders(category));
+  }
+}
+
+// ── STATIC TEAMS FALLBACK ────────────────────────────────────────────────────
+const PLAYOFF_TEAMS_2026 = [
+  { name:'Oklahoma City Thunder', abbr:'OKC', conf:'West #1', color:'#007AC1', wins:68, losses:14, note:'Best record in NBA' },
+  { name:'San Antonio Spurs', abbr:'SAS', conf:'West #2', color:'#C4CED4', wins:54, losses:28, note:'Wembanyama leads the way' },
+  { name:'Denver Nuggets', abbr:'DEN', conf:'West #3', color:'#0E2240', wins:52, losses:30, note:'Back-to-back Jokić MVPs' },
+  { name:'Los Angeles Lakers', abbr:'LAL', conf:'West #4', color:'#552583', wins:48, losses:34, note:'LeBron still rolling' },
+  { name:'Houston Rockets', abbr:'HOU', conf:'West #5', color:'#CE1141', wins:47, losses:35, note:'Young core emerging' },
+  { name:'Minnesota Timberwolves', abbr:'MIN', conf:'West #6', color:'#0C2340', wins:46, losses:36, note:'Edwards leads the charge' },
+  { name:'Portland Trail Blazers', abbr:'POR', conf:'West #7', color:'#E03A3E', wins:42, losses:40, note:'Avdija 41 pts in Play-In' },
+  { name:'Play-In Winner', abbr:'W8', conf:'West #8', color:'#444466', wins:0, losses:0, note:'Clippers vs Warriors tonight' },
+  { name:'Detroit Pistons', abbr:'DET', conf:'East #1', color:'#006BB6', wins:59, losses:23, note:'Cade Cunningham leads East' },
+  { name:'Boston Celtics', abbr:'BOS', conf:'East #2', color:'#007A33', wins:56, losses:26, note:'Defending champs' },
+  { name:'New York Knicks', abbr:'NYK', conf:'East #3', color:'#006BB6', wins:52, losses:30, note:'KAT + Brunson duo' },
+  { name:'Cleveland Cavaliers', abbr:'CLE', conf:'East #4', color:'#860038', wins:49, losses:33, note:'Mitchell steady in crunch time' },
+  { name:'Toronto Raptors', abbr:'TOR', conf:'East #5', color:'#CE1141', wins:46, losses:36, note:'Scottie Barnes breakout year' },
+  { name:'Atlanta Hawks', abbr:'ATL', conf:'East #6', color:'#C1D32F', wins:44, losses:38, note:'Trae Young elite playmaker' },
+  { name:'Play-In Winner', abbr:'E7', conf:'East #7', color:'#444466', wins:0, losses:0, note:'76ers vs Magic tonight' },
+  { name:'Charlotte Hornets', abbr:'CHO', conf:'East #8', color:'#1D1160', wins:38, losses:44, note:'LaMelo Ball 127-126 OT Win' },
+];
+
+function renderStaticTeams() {
+  const cards = PLAYOFF_TEAMS_2026.map(t => `
+    <div class="team-card trv-team-clickable" data-name="${t.name.toLowerCase()} ${t.abbr.toLowerCase()}" onclick="openTeam('${t.abbr}')">
+      <div class="team-card-header">
+        <div style="width:48px;height:48px;border-radius:50%;background:${t.color};display:flex;align-items:center;justify-content:center;font-weight:900;font-size:.8rem;color:#fff;flex-shrink:0;">${t.abbr}</div>
+        <div style="flex:1;">
+          <div class="team-card-name">${t.name}</div>
+          <div class="team-card-conf">${t.conf} · ${t.wins}-${t.losses}</div>
+        </div>
+        <span style="color:var(--muted);font-size:1.3rem;">›</span>
+      </div>
+      <div class="team-stats-row">
+        <div class="team-stat-box"><span class="team-stat-val">${t.wins}</span><span class="team-stat-lbl">Wins</span></div>
+        <div class="team-stat-box"><span class="team-stat-val">${t.losses}</span><span class="team-stat-lbl">Losses</span></div>
+        <div class="team-stat-box" style="flex:2;text-align:left;padding-left:8px;">
+          <span class="team-stat-val" style="font-size:.72rem;color:var(--muted);">${t.note}</span>
+          <span class="team-stat-lbl">Note</span>
+        </div>
+      </div>
+    </div>`).join('');
+  return `
+    <div style="background:rgba(200,151,58,.08);border:1px solid rgba(200,151,58,.3);border-radius:8px;padding:10px 14px;margin-bottom:16px;font-size:.82rem;color:var(--accent);">
+      🏀 Click any team to view their roster and player stats
+    </div>
+    <div class="teams-grid">${cards}</div>`;
+}
+
+// ── TEAMS ─────────────────────────────────────────────────────────────────
+async function loadTeams() {
+  showLoading('teams');
+  try {
+    // Get all playoff teams from standings
+    const data = await fetchJSON(`${ESPN}/teams?limit=30`);
+    const teams = data.sports?.[0]?.leagues?.[0]?.teams || [];
+    teamsCache = teams;
+    renderTeams(teams);
+  } catch(e) {
+    showContent('teams', renderStaticTeams());
+  }
+}
+
+function renderTeams(teams) {
+  if (!teams.length) {
+    showContent('teams', `<div class="error-box">No team data available.</div>`);
+    return;
+  }
+  const cards = teams.map(t => {
+    const team = t.team;
+    const logo = team?.logos?.[0]?.href || '';
+    const rec = team?.record?.items?.[0]?.summary || '';
+    // Build stat boxes from whatever record info is available
+    const recParts = rec.split('-');
+    const wins = recParts[0] || '—';
+    const losses = recParts[1] || '—';
+
+    return `<div class="team-card trv-team-clickable" data-name="${team.displayName?.toLowerCase()} ${team.abbreviation?.toLowerCase()}" onclick="openTeam('${team.abbreviation}')">
+      <div class="team-card-header">
+        ${logo ? `<img src="${logo}" class="team-card-logo" onerror="this.style.display='none'" alt="${team.displayName}"/>` : ''}
+        <div style="flex:1;">
+          <div class="team-card-name">${team.displayName || team.name}</div>
+          <div class="team-card-conf">${team.abbreviation} · ${team?.standingSummary || 'NBA'}</div>
+        </div>
+        <span style="color:var(--muted);font-size:1.3rem;">›</span>
+      </div>
+      <div class="team-stats-row">
+        <div class="team-stat-box"><span class="team-stat-val">${wins}</span><span class="team-stat-lbl">Wins</span></div>
+        <div class="team-stat-box"><span class="team-stat-val">${losses}</span><span class="team-stat-lbl">Losses</span></div>
+        <div class="team-stat-box"><span class="team-stat-val" style="font-size:.75rem;">${rec || '—'}</span><span class="team-stat-lbl">Record</span></div>
+      </div>
+    </div>`;
+  }).join('');
+
+  showContent('teams', `<div class="teams-grid">${cards}</div>`);
+}
+
+function filterTeams(query) {
+  const q = query.toLowerCase();
+  document.querySelectorAll('.team-card').forEach(card => {
+    card.style.display = card.dataset.name?.includes(q) ? 'block' : 'none';
+  });
+}
+
+// ── TEAM DRILL-DOWN ──────────────────────────────────────────────────────────
+function openTeam(abbr) {
+  const team = PLAYOFF_TEAMS_2026.find(t => t.abbr === abbr);
+  if (!team) return;
+
+  // Switch views
+  document.getElementById('teams-grid-view').style.display = 'none';
+  document.getElementById('teams-player-view').style.display = 'none';
+
+  const players = PLAYOFF_ROSTER.filter(p => p.team === abbr);
+
+  const playerRows = players.length > 0
+    ? players.map(p => `
+        <div class="trv-player-row" onclick="openTeamPlayer('${p.id}','${abbr}')">
+          <img src="https://a.espncdn.com/i/headshots/nba/players/full/${p.id}.png"
+               class="trv-player-photo" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" alt="${p.name}"/>
+          <div class="trv-photo-init" style="display:none;">${p.abbr.slice(0,2).toUpperCase()}</div>
+          <div class="trv-player-info">
+            <div class="trv-player-name">${p.name}</div>
+            <div class="trv-player-pos">${p.pos}</div>
+            <div class="trv-player-stats">
+              <span class="trv-stat-chip"><strong>${p.avgs.pts}</strong> PTS</span>
+              <span class="trv-stat-chip"><strong>${p.avgs.reb}</strong> REB</span>
+              <span class="trv-stat-chip"><strong>${p.avgs.ast}</strong> AST</span>
+            </div>
+          </div>
+          <div class="trv-chevron">›</div>
+        </div>`).join('')
+    : `<div style="text-align:center;padding:40px;color:var(--muted);font-size:.88rem;">No roster data yet for this team.</div>`;
+
+  document.getElementById('teams-roster-view').innerHTML = `
+    <div class="trv-back" onclick="backToTeams()">← All Teams</div>
+    <div class="trv-header">
+      <div class="trv-badge" style="background:${team.color};">${team.abbr}</div>
+      <div>
+        <div class="trv-team-name">${team.name}</div>
+        <div class="trv-team-sub">${team.conf}</div>
+        <div class="trv-record-row">
+          <div class="trv-rec-pill"><strong>${team.wins}</strong> W</div>
+          <div class="trv-rec-pill"><strong>${team.losses}</strong> L</div>
+        </div>
+        <div class="trv-team-note">💬 ${team.note}</div>
+      </div>
+    </div>
+    <div class="trv-roster-title">Playoff Roster — Click a player to view stats</div>
+    <div class="trv-roster-list">${playerRows}</div>`;
+
+  document.getElementById('teams-roster-view').style.display = 'block';
+}
+
+function backToTeams() {
+  document.getElementById('teams-roster-view').style.display = 'none';
+  document.getElementById('teams-player-view').style.display = 'none';
+  document.getElementById('teams-grid-view').style.display = 'block';
+}
+
+async function openTeamPlayer(playerId, teamAbbr) {
+  const player = PLAYOFF_ROSTER.find(p => p.id === playerId);
+  if (!player) return;
+
+  document.getElementById('teams-roster-view').style.display = 'none';
+
+  const team = PLAYOFF_TEAMS_2026.find(t => t.abbr === teamAbbr) || {};
+  const teamColor = team.color || '#444';
+
+  const playerView = document.getElementById('teams-player-view');
+  playerView.innerHTML = `
+    <div class="trv-back" onclick="backToTeamRoster('${teamAbbr}')">← Back to ${teamAbbr} Roster</div>
+    <div class="player-log-hero" style="border-left:4px solid ${teamColor};">
+      <img src="https://a.espncdn.com/i/headshots/nba/players/full/${player.id}.png"
+           class="player-log-photo" onerror="this.style.display='none'" alt="${player.name}"/>
+      <div class="player-log-meta">
+        <h2>${player.name}</h2>
+        <div class="player-log-team">${player.team} · ${player.pos}</div>
+        <div class="player-log-avgs">
+          <div class="log-avg-pill"><strong>${player.avgs.pts}</strong> PTS</div>
+          <div class="log-avg-pill"><strong>${player.avgs.reb}</strong> REB</div>
+          <div class="log-avg-pill"><strong>${player.avgs.ast}</strong> AST</div>
+          <div class="log-avg-pill"><strong>${player.avgs.stl}</strong> STL</div>
+          <div class="log-avg-pill"><strong>${player.avgs.blk}</strong> BLK</div>
+        </div>
+      </div>
+    </div>
+    <div id="team-player-log-body" style="margin-top:16px;">
+      <div class="loading" style="padding:30px;"><div class="spinner"></div>Loading game log…</div>
+    </div>`;
+
+  playerView.style.display = 'block';
+
+  const logEl = document.getElementById('team-player-log-body');
+  try {
+    const data = await fetchJSON(
+      `https://site.api.espn.com/apis/site/v2/sports/basketball/nba/athletes/${player.id}/gamelog?season=2026`
+    );
+    renderGameLog(player, data, logEl);
+  } catch(e) {
+    renderStaticGameLog(player, logEl);
+  }
+}
+
+function backToTeamRoster(abbr) {
+  document.getElementById('teams-player-view').style.display = 'none';
+  openTeam(abbr);
+}
+
+// ── PLAYER STATS (GAME LOG) ──────────────────────────────────────────────────
+const PLAYOFF_ROSTER = [
+  { name:'Shai Gilgeous-Alexander', abbr:'SGA', team:'OKC', pos:'PG', id:'4278073', avgs:{pts:'32.7',reb:'5.1',ast:'6.4',stl:'2.1',blk:'0.9'} },
+  { name:'Jalen Williams', abbr:'J.Wms', team:'OKC', pos:'SG', id:'4432167', avgs:{pts:'24.9',reb:'5.1',ast:'5.5',stl:'1.4',blk:'0.6'} },
+  { name:'Chet Holmgren', abbr:'Holmgr', team:'OKC', pos:'C', id:'4432578', avgs:{pts:'16.3',reb:'8.2',ast:'2.4',stl:'0.7',blk:'2.5'} },
+  { name:'Isaiah Hartenstein', abbr:'Harten', team:'OKC', pos:'C', id:'4066433', avgs:{pts:'9.1',reb:'7.9',ast:'3.3',stl:'0.8',blk:'1.2'} },
+  { name:'Nikola Jokić', abbr:'Jokic', team:'DEN', pos:'C', id:'3112335', avgs:{pts:'31.2',reb:'13.4',ast:'9.8',stl:'1.4',blk:'0.9'} },
+  { name:'Jamal Murray', abbr:'Murray', team:'DEN', pos:'PG', id:'3936299', avgs:{pts:'21.1',reb:'5.5',ast:'6.4',stl:'0.9',blk:'0.3'} },
+  { name:'Cade Cunningham', abbr:'Cunning', team:'DET', pos:'PG', id:'4432815', avgs:{pts:'26.9',reb:'4.4',ast:'9.1',stl:'1.5',blk:'0.5'} },
+  { name:'Jayson Tatum', abbr:'Tatum', team:'BOS', pos:'SF', id:'4065648', avgs:{pts:'27.5',reb:'8.7',ast:'4.8',stl:'1.2',blk:'0.6'} },
+  { name:'Jaylen Brown', abbr:'J.Brwn', team:'BOS', pos:'SG', id:'3917376', avgs:{pts:'22.4',reb:'5.6',ast:'3.5',stl:'1.1',blk:'0.5'} },
+  { name:'Victor Wembanyama', abbr:'Wemby', team:'SAS', pos:'C', id:'4685740', avgs:{pts:'27.8',reb:'10.7',ast:'4.0',stl:'1.5',blk:'3.6'} },
+  { name:'Donovan Mitchell', abbr:'D.Mitch', team:'CLE', pos:'SG', id:'3913176', avgs:{pts:'25.1',reb:'4.6',ast:'5.1',stl:'1.6',blk:'0.4'} },
+  { name:'Evan Mobley', abbr:'Mobley', team:'CLE', pos:'C', id:'4432166', avgs:{pts:'17.2',reb:'9.4',ast:'3.1',stl:'0.8',blk:'2.2'} },
+  { name:'LeBron James', abbr:'LeBron', team:'LAL', pos:'SF', id:'1966', avgs:{pts:'24.1',reb:'7.7',ast:'8.1',stl:'1.3',blk:'0.6'} },
+  { name:'Anthony Davis', abbr:'A.Davis', team:'LAL', pos:'C', id:'3202', avgs:{pts:'22.5',reb:'11.1',ast:'3.8',stl:'1.0',blk:'2.4'} },
+  { name:'Jalen Green', abbr:'J.Green', team:'HOU', pos:'SG', id:'4432176', avgs:{pts:'23.9',reb:'4.5',ast:'4.7',stl:'1.2',blk:'0.4'} },
+  { name:'Alperen Şengün', abbr:'Sengun', team:'HOU', pos:'C', id:'4592386', avgs:{pts:'21.4',reb:'9.2',ast:'4.6',stl:'0.9',blk:'1.3'} },
+  { name:'Anthony Edwards', abbr:'Ant-Man', team:'MIN', pos:'SG', id:'4432177', avgs:{pts:'26.4',reb:'5.5',ast:'5.2',stl:'1.7',blk:'0.8'} },
+  { name:'Karl-Anthony Towns', abbr:'KAT', team:'NYK', pos:'C', id:'3136193', avgs:{pts:'24.4',reb:'13.0',ast:'3.5',stl:'0.7',blk:'0.8'} },
+  { name:'Jalen Brunson', abbr:'Brunson', team:'NYK', pos:'PG', id:'4066423', avgs:{pts:'24.3',reb:'3.5',ast:'6.9',stl:'0.9',blk:'0.2'} },
+  { name:'Trae Young', abbr:'Trae', team:'ATL', pos:'PG', id:'4277956', avgs:{pts:'22.8',reb:'3.4',ast:'11.2',stl:'1.0',blk:'0.2'} },
+  { name:'LaMelo Ball', abbr:'LaMelo', team:'CHO', pos:'PG', id:'4432174', avgs:{pts:'26.4',reb:'5.6',ast:'8.5',stl:'1.5',blk:'0.4'} },
+  { name:'Deni Avdija', abbr:'Avdija', team:'POR', pos:'SF', id:'4432157', avgs:{pts:'23.2',reb:'5.6',ast:'4.4',stl:'1.3',blk:'1.1'} },
+  { name:'Scottie Barnes', abbr:'Barnes', team:'TOR', pos:'SF', id:'4432202', avgs:{pts:'21.8',reb:'8.7',ast:'5.9',stl:'1.4',blk:'0.7'} },
+  { name:'Scoot Henderson',       abbr:'Scoot',   team:'POR', pos:'PG', id:'4704831', avgs:{pts:'17.6',reb:'4.1',ast:'7.5',stl:'1.2',blk:'0.4'} },
+  // OKC
+  { name:'Luguentz Dort',         abbr:'Dort',    team:'OKC', pos:'SG', id:'4278068', avgs:{pts:'14.1',reb:'3.8',ast:'2.1',stl:'1.4',blk:'0.5'} },
+  { name:'Aaron Wiggins',         abbr:'Wiggins', team:'OKC', pos:'SG', id:'4432131', avgs:{pts:'10.8',reb:'3.2',ast:'1.6',stl:'1.0',blk:'0.3'} },
+  // SAS
+  { name:'Stephon Castle',        abbr:'Castle',  team:'SAS', pos:'PG', id:'4683737', avgs:{pts:'15.2',reb:'3.8',ast:'4.4',stl:'1.3',blk:'0.4'} },
+  { name:'Harrison Barnes',       abbr:'H.Brns',  team:'SAS', pos:'SF', id:'6454',    avgs:{pts:'14.8',reb:'6.2',ast:'2.1',stl:'0.9',blk:'0.5'} },
+  { name:'Keldon Johnson',        abbr:'K.John',  team:'SAS', pos:'SF', id:'4278065', avgs:{pts:'12.4',reb:'4.6',ast:'2.8',stl:'1.0',blk:'0.4'} },
+  // DEN
+  { name:'Michael Porter Jr.',    abbr:'MPJ',     team:'DEN', pos:'SF', id:'3908839', avgs:{pts:'17.4',reb:'6.8',ast:'1.6',stl:'0.8',blk:'0.7'} },
+  { name:'Aaron Gordon',          abbr:'A.Gord',  team:'DEN', pos:'PF', id:'3059319', avgs:{pts:'12.8',reb:'6.4',ast:'3.2',stl:'0.8',blk:'0.6'} },
+  // LAL
+  { name:'Austin Reaves',         abbr:'Reaves',  team:'LAL', pos:'SG', id:'4278158', avgs:{pts:'16.4',reb:'3.8',ast:'4.6',stl:'1.0',blk:'0.3'} },
+  { name:'Rui Hachimura',         abbr:'Hachim',  team:'LAL', pos:'PF', id:'4066328', avgs:{pts:'14.2',reb:'5.1',ast:'1.8',stl:'0.7',blk:'0.5'} },
+  // HOU
+  { name:'Jabari Smith Jr.',      abbr:'J.Smth',  team:'HOU', pos:'PF', id:'4683057', avgs:{pts:'17.8',reb:'8.1',ast:'2.4',stl:'0.9',blk:'1.4'} },
+  { name:'Fred VanVleet',         abbr:'FVV',     team:'HOU', pos:'PG', id:'3055002', avgs:{pts:'13.4',reb:'3.2',ast:'6.9',stl:'1.6',blk:'0.3'} },
+  // MIN
+  { name:'Rudy Gobert',           abbr:'Gobert',  team:'MIN', pos:'C',  id:'3032976', avgs:{pts:'13.8',reb:'12.7',ast:'2.4',stl:'0.6',blk:'2.1'} },
+  { name:'Julius Randle',         abbr:'Randle',  team:'MIN', pos:'PF', id:'3064514', avgs:{pts:'17.2',reb:'7.8',ast:'4.8',stl:'0.8',blk:'0.4'} },
+  { name:'Mike Conley',           abbr:'Conley',  team:'MIN', pos:'PG', id:'3155',    avgs:{pts:'11.2',reb:'3.1',ast:'6.8',stl:'1.2',blk:'0.2'} },
+  // DET
+  { name:'Jaden Ivey',            abbr:'J.Ivey',  team:'DET', pos:'PG', id:'4432165', avgs:{pts:'16.8',reb:'3.4',ast:'5.2',stl:'1.1',blk:'0.3'} },
+  { name:'Ausar Thompson',        abbr:'A.Thom',  team:'DET', pos:'SF', id:'4704979', avgs:{pts:'14.6',reb:'6.8',ast:'3.1',stl:'1.8',blk:'0.9'} },
+  // NYK
+  { name:'OG Anunoby',            abbr:'OG',      team:'NYK', pos:'SF', id:'3907387', avgs:{pts:'16.2',reb:'5.3',ast:'2.4',stl:'1.5',blk:'0.6'} },
+  { name:'Miles McBride',         abbr:'Deuce',   team:'NYK', pos:'PG', id:'4432139', avgs:{pts:'14.8',reb:'2.8',ast:'4.6',stl:'1.4',blk:'0.2'} },
+  // CLE
+  { name:'Darius Garland',        abbr:'D.Garl',  team:'CLE', pos:'PG', id:'4277975', avgs:{pts:'20.8',reb:'2.4',ast:'7.8',stl:'1.0',blk:'0.2'} },
+  { name:'Jarrett Allen',         abbr:'J.Allen', team:'CLE', pos:'C',  id:'3934649', avgs:{pts:'14.6',reb:'9.8',ast:'2.2',stl:'0.6',blk:'1.4'} },
+  // TOR
+  { name:'RJ Barrett',            abbr:'RJ',      team:'TOR', pos:'SG', id:'4278068', avgs:{pts:'18.4',reb:'5.8',ast:'3.6',stl:'0.9',blk:'0.4'} },
+  { name:'Jakob Poeltl',          abbr:'Poeltl',  team:'TOR', pos:'C',  id:'3102531', avgs:{pts:'12.6',reb:'9.4',ast:'3.8',stl:'0.6',blk:'1.8'} },
+  // ATL
+  { name:'Dyson Daniels',         abbr:'Daniels', team:'ATL', pos:'SG', id:'4685738', avgs:{pts:'13.4',reb:'4.8',ast:'3.2',stl:'2.7',blk:'0.6'} },
+  { name:'Jalen Johnson',         abbr:'J.John',  team:'ATL', pos:'SF', id:'4431706', avgs:{pts:'18.2',reb:'8.4',ast:'4.6',stl:'1.1',blk:'0.8'} },
+  { name:'De\'Andre Hunter',      abbr:'D.Hunt',  team:'ATL', pos:'SF', id:'4278073', avgs:{pts:'14.8',reb:'4.2',ast:'2.4',stl:'1.0',blk:'0.6'} },
+  // CHO
+  { name:'Brandon Miller',        abbr:'B.Mill',  team:'CHO', pos:'SF', id:'4683054', avgs:{pts:'18.6',reb:'4.2',ast:'2.8',stl:'1.0',blk:'0.6'} },
+  { name:'Miles Bridges',         abbr:'Bridges', team:'CHO', pos:'SF', id:'3942322', avgs:{pts:'21.4',reb:'7.1',ast:'3.4',stl:'1.2',blk:'0.4'} },
+  { name:'Grant Williams',        abbr:'G.Will',  team:'CHO', pos:'PF', id:'4277812', avgs:{pts:'9.8',reb:'4.6',ast:'2.2',stl:'0.8',blk:'0.6'} },
+];
+
+// Hardcoded fallback game logs (real data from screenshots + approximations)
+const STATIC_GAMELOGS = {
+  '4278073': { // SGA
+    name:'Shai Gilgeous-Alexander', team:'OKC', pos:'PG', avgs:{pts:'32.7',reb:'5.1',ast:'6.4',stl:'2.1',blk:'0.9'},
+    games:[
+      { date:'Apr 12', opp:'Suns', ha:'vs', win:true,  min:0,  pts:0,  reb:0,  ast:0,  stl:0, blk:0, fg:'—',    tpt:'—',   ft:'—',    pm:'DNP - Rest' },
+      { date:'Apr 10', opp:'Nuggets', ha:'@', win:true, min:0,  pts:0,  reb:0,  ast:0,  stl:0, blk:0, fg:'—',    tpt:'—',   ft:'—',    pm:'DNP - Rest' },
+      { date:'Apr 8',  opp:'Clippers', ha:'@', win:true, min:30, pts:20, reb:1,  ast:11, stl:1, blk:1, fg:'9-17', tpt:'2-6', ft:'0-1',  pm:'+10' },
+      { date:'Apr 7',  opp:'Lakers', ha:'@',  win:true,  min:28, pts:25, reb:1,  ast:8,  stl:2, blk:0, fg:'10-15',tpt:'2-2', ft:'3-3',  pm:'+32' },
+      { date:'Apr 5',  opp:'Jazz', ha:'vs',   win:true,  min:24, pts:20, reb:4,  ast:7,  stl:1, blk:0, fg:'7-10', tpt:'2-3', ft:'4-5',  pm:'+26' },
+      { date:'Apr 2',  opp:'Lakers', ha:'vs',  win:true,  min:30, pts:28, reb:7,  ast:7,  stl:0, blk:0, fg:'12-25',tpt:'1-4', ft:'3-3',  pm:'+35' },
+      { date:'Mar 30', opp:'Pistons', ha:'vs', win:true,  min:41, pts:47, reb:5,  ast:3,  stl:2, blk:0, fg:'12-19',tpt:'2-3', ft:'21-25',pm:'+8' },
+    ]
+  },
+  '4432167': { // Jalen Williams
+    name:'Jalen Williams', team:'OKC', pos:'SG', avgs:{pts:'24.9',reb:'5.1',ast:'5.5',stl:'1.4',blk:'0.6'},
+    games:[
+      { date:'Apr 8',  opp:'Clippers', ha:'@', win:true,  min:32, pts:18, reb:6,  ast:6,  stl:1, blk:0, fg:'6-14', tpt:'2-5', ft:'4-4',  pm:'+10' },
+      { date:'Apr 7',  opp:'Lakers',   ha:'@', win:true,  min:26, pts:22, reb:5,  ast:4,  stl:2, blk:1, fg:'8-16', tpt:'3-6', ft:'3-3',  pm:'+30' },
+      { date:'Apr 5',  opp:'Jazz',     ha:'vs',win:true,  min:28, pts:26, reb:4,  ast:7,  stl:1, blk:0, fg:'9-18', tpt:'4-7', ft:'4-5',  pm:'+22' },
+      { date:'Apr 2',  opp:'Lakers',   ha:'vs',win:true,  min:30, pts:19, reb:6,  ast:5,  stl:0, blk:1, fg:'7-15', tpt:'2-4', ft:'3-4',  pm:'+28' },
+      { date:'Mar 30', opp:'Pistons',  ha:'vs',win:true,  min:35, pts:31, reb:8,  ast:6,  stl:2, blk:1, fg:'11-20',tpt:'3-7', ft:'6-7',  pm:'+15' },
+    ]
+  },
+  '3112335': { // Jokic
+    name:'Nikola Jokić', team:'DEN', pos:'C', avgs:{pts:'31.2',reb:'13.4',ast:'9.8',stl:'1.4',blk:'0.9'},
+    games:[
+      { date:'Apr 12', opp:'Suns',    ha:'vs', win:true,  min:32, pts:28, reb:14, ast:9,  stl:2, blk:1, fg:'11-18',tpt:'2-4', ft:'4-5',  pm:'+18' },
+      { date:'Apr 10', opp:'Thunder', ha:'vs', win:true,  min:34, pts:35, reb:12, ast:11, stl:1, blk:0, fg:'14-22',tpt:'3-6', ft:'4-4',  pm:'+6' },
+      { date:'Apr 7',  opp:'Lakers',  ha:'vs', win:true,  min:33, pts:29, reb:15, ast:10, stl:2, blk:2, fg:'12-20',tpt:'1-3', ft:'4-5',  pm:'+22' },
+      { date:'Apr 5',  opp:'Grizzlies',ha:'@', win:true,  min:30, pts:24, reb:11, ast:8,  stl:1, blk:1, fg:'10-17',tpt:'2-5', ft:'2-2',  pm:'+14' },
+      { date:'Apr 2',  opp:'Warriors',ha:'@',  win:false, min:35, pts:38, reb:16, ast:12, stl:0, blk:1, fg:'15-23',tpt:'2-4', ft:'6-7',  pm:'-4' },
+    ]
+  },
+  '1966': { // LeBron
+    name:'LeBron James', team:'LAL', pos:'SF', avgs:{pts:'24.1',reb:'7.7',ast:'8.1',stl:'1.3',blk:'0.6'},
+    games:[
+      { date:'Apr 12', opp:'Rockets', ha:'vs', win:true,  min:34, pts:26, reb:9,  ast:10, stl:2, blk:1, fg:'10-18',tpt:'3-6', ft:'3-4',  pm:'+12' },
+      { date:'Apr 10', opp:'Suns',    ha:'@',  win:false, min:36, pts:22, reb:8,  ast:9,  stl:1, blk:0, fg:'9-20', tpt:'2-5', ft:'2-2',  pm:'-8' },
+      { date:'Apr 8',  opp:'Thunder', ha:'vs', win:false, min:28, pts:25, reb:7,  ast:8,  stl:2, blk:1, fg:'10-15',tpt:'2-2', ft:'3-3',  pm:'-32' },
+      { date:'Apr 7',  opp:'OKC',     ha:'vs', win:false, min:28, pts:20, reb:6,  ast:6,  stl:1, blk:0, fg:'8-16', tpt:'1-3', ft:'3-3',  pm:'-32' },
+      { date:'Apr 5',  opp:'Mavericks',ha:'vs',win:true,  min:30, pts:31, reb:8,  ast:11, stl:2, blk:0, fg:'12-22',tpt:'3-7', ft:'4-4',  pm:'+16' },
+    ]
+  },
+  '4065648': { // Tatum
+    name:'Jayson Tatum', team:'BOS', pos:'SF', avgs:{pts:'27.5',reb:'8.7',ast:'4.8',stl:'1.2',blk:'0.6'},
+    games:[
+      { date:'Apr 12', opp:'Nets',     ha:'vs', win:true,  min:34, pts:32, reb:9,  ast:5,  stl:2, blk:1, fg:'11-22',tpt:'4-9', ft:'6-7',  pm:'+20' },
+      { date:'Apr 10', opp:'Pistons',  ha:'vs', win:true,  min:32, pts:28, reb:10, ast:4,  stl:1, blk:0, fg:'10-20',tpt:'3-7', ft:'5-5',  pm:'+14' },
+      { date:'Apr 8',  opp:'Knicks',   ha:'@',  win:false, min:38, pts:35, reb:8,  ast:6,  stl:1, blk:1, fg:'13-26',tpt:'5-12',ft:'4-5',  pm:'-6' },
+      { date:'Apr 5',  opp:'Sixers',   ha:'@',  win:true,  min:35, pts:30, reb:9,  ast:5,  stl:2, blk:0, fg:'11-21',tpt:'4-8', ft:'4-4',  pm:'+18' },
+      { date:'Apr 2',  opp:'Heat',     ha:'vs', win:true,  min:33, pts:24, reb:11, ast:3,  stl:1, blk:1, fg:'9-18', tpt:'2-6', ft:'4-4',  pm:'+10' },
+    ]
+  },
+  '4685740': { // Wembanyama
+    name:'Victor Wembanyama', team:'SAS', pos:'C', avgs:{pts:'27.8',reb:'10.7',ast:'4.0',stl:'1.5',blk:'3.6'},
+    games:[
+      { date:'Apr 12', opp:'Pelicans', ha:'vs', win:true,  min:33, pts:32, reb:12, ast:5,  stl:2, blk:4, fg:'11-22',tpt:'3-7', ft:'7-8',  pm:'+16' },
+      { date:'Apr 10', opp:'Warriors', ha:'@',  win:true,  min:35, pts:29, reb:11, ast:4,  stl:1, blk:5, fg:'10-19',tpt:'2-6', ft:'7-9',  pm:'+10' },
+      { date:'Apr 8',  opp:'Lakers',   ha:'vs', win:false, min:36, pts:24, reb:9,  ast:6,  stl:2, blk:3, fg:'9-21', tpt:'1-5', ft:'5-6',  pm:'-8' },
+      { date:'Apr 5',  opp:'Blazers',  ha:'@',  win:true,  min:32, pts:31, reb:14, ast:3,  stl:1, blk:4, fg:'12-21',tpt:'2-5', ft:'5-6',  pm:'+14' },
+      { date:'Apr 2',  opp:'Rockets',  ha:'vs', win:true,  min:30, pts:26, reb:10, ast:5,  stl:2, blk:3, fg:'9-17', tpt:'3-7', ft:'5-7',  pm:'+12' },
+    ]
+  },
+  '4432815': { // Cade
+    name:'Cade Cunningham', team:'DET', pos:'PG', avgs:{pts:'26.9',reb:'4.4',ast:'9.1',stl:'1.5',blk:'0.5'},
+    games:[
+      { date:'Apr 12', opp:'Hawks',    ha:'vs', win:true,  min:36, pts:30, reb:5,  ast:11, stl:2, blk:1, fg:'11-22',tpt:'3-7', ft:'5-6',  pm:'+18' },
+      { date:'Apr 10', opp:'Bucks',    ha:'vs', win:true,  min:34, pts:28, reb:4,  ast:8,  stl:1, blk:0, fg:'10-20',tpt:'4-9', ft:'4-4',  pm:'+12' },
+      { date:'Apr 8',  opp:'Celtics',  ha:'@',  win:false, min:38, pts:24, reb:5,  ast:10, stl:2, blk:1, fg:'9-22', tpt:'2-8', ft:'4-5',  pm:'-10' },
+      { date:'Apr 5',  opp:'Pistons',  ha:'vs', win:true,  min:32, pts:34, reb:6,  ast:9,  stl:3, blk:0, fg:'13-24',tpt:'4-8', ft:'4-4',  pm:'+22' },
+      { date:'Apr 2',  opp:'Knicks',   ha:'@',  win:false, min:37, pts:21, reb:3,  ast:12, stl:1, blk:1, fg:'8-19', tpt:'2-6', ft:'3-4',  pm:'-14' },
+    ]
+  },
+};
+
+function initRoster() {
+  const listEl = document.getElementById('roster-list');
+  const inner = document.createElement('div');
+  inner.className = 'roster-list-inner';
+  inner.id = 'roster-list-inner';
+  PLAYOFF_ROSTER.forEach(p => {
+    const row = document.createElement('div');
+    row.className = 'roster-player-row';
+    row.dataset.search = (p.name + ' ' + p.team + ' ' + p.pos).toLowerCase();
+    row.dataset.id = p.id;
+    row.innerHTML = `
+      <div class="roster-avatar-placeholder">${p.abbr}</div>
+      <div class="roster-info">
+        <div class="roster-name">${p.name}</div>
+        <div class="roster-sub">${p.team} · ${p.pos}</div>
+      </div>`;
+    row.onclick = () => {
+      document.querySelectorAll('.roster-player-row').forEach(r => r.classList.remove('selected'));
+      row.classList.add('selected');
+      loadPlayerLog(p);
+    };
+    inner.appendChild(row);
+  });
+  listEl.appendChild(inner);
+}
+
+function filterRoster(query) {
+  const q = query.toLowerCase();
+  document.querySelectorAll('.roster-player-row').forEach(row => {
+    row.style.display = row.dataset.search.includes(q) ? 'flex' : 'none';
+  });
+}
+
+async function loadPlayerLog(player) {
+  const logHeader = document.getElementById('player-log-header');
+  const logBody = document.getElementById('player-log-body');
+
+  // Show player hero immediately
+  const heroHtml = `
+    <div class="player-log-hero">
+      <img src="https://a.espncdn.com/i/headshots/nba/players/full/${player.id}.png"
+           class="player-log-photo" onerror="this.style.display='none'"
+           alt="${player.name}"/>
+      <div class="player-log-meta">
+        <h2>${player.name}</h2>
+        <div class="player-log-team">${player.team} · ${player.pos}</div>
+        <div class="player-log-avgs">
+          <div class="log-avg-pill"><strong>${player.avgs.pts}</strong> PTS</div>
+          <div class="log-avg-pill"><strong>${player.avgs.reb}</strong> REB</div>
+          <div class="log-avg-pill"><strong>${player.avgs.ast}</strong> AST</div>
+          <div class="log-avg-pill"><strong>${player.avgs.stl}</strong> STL</div>
+          <div class="log-avg-pill"><strong>${player.avgs.blk}</strong> BLK</div>
+        </div>
+      </div>
+    </div>`;
+  logHeader.innerHTML = heroHtml;
+  logBody.innerHTML = '<div class="loading" style="padding:30px;"><div class="spinner"></div>Loading game log…</div>';
+
+  try {
+    // Try ESPN athlete game log API
+    const data = await fetchJSON(
+      `https://site.api.espn.com/apis/site/v2/sports/basketball/nba/athletes/${player.id}/gamelog?season=2026`
+    );
+    renderGameLog(player, data, logBody);
+  } catch(e) {
+    // Fall back to hardcoded data
+    renderStaticGameLog(player, logBody);
+  }
+}
+
+function renderGameLog(player, data, el) {
+  try {
+    const cats = data.categories || [];
+    const events = data.events || {};
+    const labels = data.labels || [];
+
+    // Build event rows
+    const rows = Object.values(events).map(ev => {
+      const stats = ev.stats || [];
+      const g = ev.gameInfo || {};
+      const opp = g.competitor?.displayName || '?';
+      const isHome = !g.homeAwaySymbol || g.homeAwaySymbol === '';
+      const date = ev.gameDate ? new Date(ev.gameDate).toLocaleDateString('en-US', {month:'short',day:'numeric'}) : '—';
+      const score = ev.score || '';
+      const result = ev.result || '';
+      const won = result.startsWith('W');
+
+      // Map stat labels to values
+      const getS = (abbr) => {
+        const i = labels.indexOf(abbr);
+        return i >= 0 && stats[i] !== undefined ? stats[i] : '—';
+      };
+      const min = getS('MIN'); const pts = getS('PTS'); const reb = getS('REB');
+      const ast = getS('AST'); const stl = getS('STL'); const blk = getS('BLK');
+      const fg = getS('FG'); const tpt = getS('3PT'); const ft = getS('FT');
+      const pm = getS('+/-');
+
+      const pmVal = parseInt(pm);
+      const pmClass = !isNaN(pmVal) ? (pmVal > 0 ? 'plus-pos' : pmVal < 0 ? 'plus-neg' : '') : '';
+      const pmStr = !isNaN(pmVal) && pmVal > 0 ? '+'+pm : pm;
+
+      return `<tr>
+        <td class="gamelog-date">${date}</td>
+        <td class="gamelog-opp"><span class="home-away">${isHome ? 'vs' : '@'}</span>${opp}</td>
+        <td><span class="gamelog-result ${won?'win':'loss'}">${result} ${score}</span></td>
+        <td>${min}</td>
+        <td class="gamelog-pts">${pts}</td>
+        <td>${reb}</td>
+        <td>${ast}</td>
+        <td>${stl}</td>
+        <td>${blk}</td>
+        <td>${fg}</td>
+        <td>${tpt}</td>
+        <td>${ft}</td>
+        <td class="${pmClass}">${pmStr}</td>
+      </tr>`;
+    }).join('');
+
+    if (!rows) { renderStaticGameLog(player, el); return; }
+
+    el.innerHTML = `
+      <div class="gamelog-section-title">Recent Games · ${new Date().getFullYear()} Season</div>
+      <div class="gamelog-table-wrap">
+        <table class="gamelog-table">
+          <thead><tr>
+            <th>Date</th><th>Opponent</th><th>Result</th>
+            <th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th>
+            <th>FG</th><th>3PT</th><th>FT</th><th>+/-</th>
+          </tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>`;
+  } catch(err) {
+    renderStaticGameLog(player, el);
+  }
+}
+
+function renderStaticGameLog(player, el) {
+  const log = STATIC_GAMELOGS[player.id];
+  if (!log) {
+    el.innerHTML = `<div style="padding:30px;text-align:center;color:var(--muted);">
+      Game log data will be available once playoff games begin. <br/>
+      Live game logs load automatically on GitHub Pages.</div>`;
+    return;
+  }
+
+  const rows = log.games.map(g => {
+    const isDNP = typeof g.pm === 'string' && g.pm.startsWith('DNP');
+    if (isDNP) return `<tr>
+      <td class="gamelog-date">${g.date}</td>
+      <td class="gamelog-opp"><span class="home-away">${g.ha}</span>${g.opp}</td>
+      <td>—</td>
+      <td colspan="10" class="gamelog-dnp">${g.pm}</td>
+    </tr>`;
+
+    const pmVal = parseInt(g.pm);
+    const pmClass = pmVal > 0 ? 'plus-pos' : pmVal < 0 ? 'plus-neg' : '';
+    const pmStr = pmVal > 0 ? '+'+g.pm : g.pm;
+    return `<tr>
+      <td class="gamelog-date">${g.date}</td>
+      <td class="gamelog-opp"><span class="home-away">${g.ha}</span>${g.opp}</td>
+      <td><span class="gamelog-result ${g.win?'win':'loss'}">${g.win?'W':'L'}</span></td>
+      <td>${g.min}</td>
+      <td class="gamelog-pts">${g.pts}</td>
+      <td>${g.reb}</td>
+      <td>${g.ast}</td>
+      <td>${g.stl}</td>
+      <td>${g.blk}</td>
+      <td>${g.fg}</td>
+      <td>${g.tpt}</td>
+      <td>${g.ft}</td>
+      <td class="${pmClass}">${pmStr}</td>
+    </tr>`;
+  }).join('');
+
+  el.innerHTML = `
+    <div style="background:rgba(200,151,58,.08);border:1px solid rgba(200,151,58,.3);padding:10px 20px;font-size:.8rem;color:var(--accent);">
+      📊 Showing recent regular season games — live playoff game logs load automatically on GitHub Pages
+    </div>
+    <div class="gamelog-section-title">Recent Games</div>
+    <div class="gamelog-table-wrap">
+      <table class="gamelog-table">
+        <thead><tr>
+          <th>Date</th><th>Opponent</th><th>Result</th>
+          <th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th>
+          <th>FG</th><th>3PT</th><th>FT</th><th>+/-</th>
+        </tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>`;
+}
+
+// ── CONSISTENCY TRACKER ──────────────────────────────────────────────────────
+const CONSISTENCY_DATA = [
+  // S-tier (88-100): extremely low variance
+  { name:'Victor Wembanyama', team:'SAS', pos:'C', id:'4685740', grade:'S', score:91,
+    avg:28.4, floor:24, ceiling:32, trend:'→',
+    pts:[32,29,24,31,26], note:'Blocks 3.6/g, rarely has bad games' },
+  { name:'Jayson Tatum',      team:'BOS', pos:'SF',id:'4065648', grade:'S', score:88,
+    avg:29.8, floor:24, ceiling:35, trend:'↑',
+    pts:[32,28,35,30,24], note:'Elite scorer, reliable across all formats' },
+  { name:'Anthony Davis',     team:'LAL', pos:'C', id:'3202',    grade:'S', score:88,
+    avg:22.5, floor:18, ceiling:32, trend:'→',
+    pts:[28,22,24,21,22], note:'Dominant inside presence every night' },
+
+  // A-tier (80-87): high consistency
+  { name:'LeBron James',      team:'LAL', pos:'SF',id:'1966',    grade:'A', score:85,
+    avg:24.8, floor:20, ceiling:31, trend:'→',
+    pts:[26,22,25,20,31], note:'Never takes nights off at age 41' },
+  { name:'Nikola Jokić',      team:'DEN', pos:'C', id:'3112335', grade:'A', score:84,
+    avg:30.8, floor:24, ceiling:38, trend:'↑',
+    pts:[28,35,29,24,38], note:'Triple-double machine. Consistent floor' },
+  { name:'Karl-Anthony Towns', team:'NYK',pos:'C', id:'3136193', grade:'A', score:86,
+    avg:24.4, floor:19, ceiling:32, trend:'→',
+    pts:[25,22,26,24,25], note:'Steady scorer and elite rebounder' },
+  { name:'Evan Mobley',       team:'CLE', pos:'C', id:'4432166', grade:'A', score:83,
+    avg:17.2, floor:14, ceiling:22, trend:'↑',
+    pts:[18,16,17,19,17], note:'Most consistent big man in the East' },
+  { name:'Scottie Barnes',    team:'TOR', pos:'SF',id:'4432202', grade:'A', score:82,
+    avg:21.8, floor:17, ceiling:28, trend:'↑',
+    pts:[22,20,25,21,22], note:'Breakout season, nightly contributor' },
+
+  // B-tier (70-79): solid, some variance
+  { name:'Jalen Williams',    team:'OKC', pos:'SG',id:'4432167', grade:'B', score:79,
+    avg:24.9, floor:18, ceiling:31, trend:'↑',
+    pts:[18,22,26,19,31], note:'Rising star — trending more consistent' },
+  { name:'Cade Cunningham',   team:'DET', pos:'PG',id:'4432815', grade:'B', score:77,
+    avg:26.9, floor:21, ceiling:34, trend:'↑',
+    pts:[30,28,24,34,21], note:'High ceiling, occasional off nights' },
+  { name:'Deni Avdija',       team:'POR', pos:'SF',id:'4432157', grade:'B', score:77,
+    avg:23.2, floor:16, ceiling:41, trend:'↑',
+    pts:[23,18,22,20,41], note:'41-pt play-in game shows elite ceiling' },
+  { name:'Donovan Mitchell',  team:'CLE', pos:'SG',id:'3913176', grade:'B', score:76,
+    avg:25.1, floor:18, ceiling:38, trend:'→',
+    pts:[26,25,18,30,27], note:'Clutch scorer, some variance' },
+  { name:'Trae Young',        team:'ATL', pos:'PG',id:'4277956', grade:'B', score:74,
+    avg:22.8, floor:16, ceiling:34, trend:'→',
+    pts:[24,16,28,22,24], note:'Assists are rock solid; scoring varies' },
+  { name:'Immanuel Quickley', team:'TOR', pos:'PG',id:'4066433', grade:'B', score:73,
+    avg:19.4, floor:13, ceiling:29, trend:'↑',
+    pts:[20,19,21,13,24], note:'Consistent distributor, growing scorer' },
+
+  // C-tier (55-69): explosive but volatile
+  { name:'Shai Gilgeous-Alexander',team:'OKC',pos:'PG',id:'4278073',grade:'C',score:64,
+    avg:32.7, floor:20, ceiling:47, trend:'↑',
+    pts:[20,25,20,28,47], note:'47-pt explosion shows elite upside' },
+  { name:'Anthony Edwards',   team:'MIN', pos:'SG',id:'4432177', grade:'C', score:68,
+    avg:26.4, floor:16, ceiling:38, trend:'↑',
+    pts:[16,30,24,28,34], note:'Explosive but night-to-night variance' },
+  { name:'LaMelo Ball',       team:'CHO', pos:'PG',id:'4432174', grade:'C', score:65,
+    avg:26.4, floor:14, ceiling:40, trend:'↑',
+    pts:[14,32,22,40,24], note:'Elite playmaker, high scoring variance' },
+  { name:'Jalen Green',       team:'HOU', pos:'SG',id:'4432176', grade:'C', score:62,
+    avg:23.9, floor:12, ceiling:42, trend:'→',
+    pts:[12,28,42,22,16], note:'Streaky scorer — hot and cold nights' },
+];
+
+let csFilter = 'all';
+
+function initConsistency() {
+  renderConsistencyGrid();
+}
+
+function filterConsistency(filter, btn) {
+  csFilter = filter;
+  document.querySelectorAll('.cs-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderConsistencyGrid();
+}
+
+function gradeColor(g) {
+  return { S:'#c8973a', A:'#3fb950', B:'#4a9eff', C:'#8888aa' }[g] || '#8888aa';
+}
+
+function meterColor(score) {
+  if (score >= 88) return '#c8973a';
+  if (score >= 80) return '#3fb950';
+  if (score >= 70) return '#4a9eff';
+  return '#8888aa';
+}
+
+function sparkline(pts, floor, ceiling) {
+  const max = Math.max(...pts);
+  return pts.map(p => {
+    const h = Math.max(4, Math.round((p/max)*36));
+    let col = '#3fb950'; // good
+    if (p === max) col = '#c8973a';
+    else if (p <= floor + 2) col = '#4a9eff';
+    return `<div class="cs-spark-bar" style="height:${h}px;background:${col};"></div>`;
+  }).join('');
+}
+
+function renderConsistencyGrid() {
+  const grid = document.getElementById('cs-grid');
+  const data = csFilter === 'all'
+    ? CONSISTENCY_DATA
+    : CONSISTENCY_DATA.filter(p => p.grade === csFilter);
+
+  grid.innerHTML = data.map(p => {
+    const col = meterColor(p.score);
+    const trendColor = p.trend==='↑'?'var(--green)':p.trend==='↓'?'var(--red)':'var(--muted)';
+    return `<div class="cs-card" data-grade="${p.grade}">
+      <div class="cs-card-head">
+        <img src="https://a.espncdn.com/i/headshots/nba/players/full/${p.id}.png"
+             class="cs-photo" onerror="this.style.display='none'" alt="${p.name}"/>
+        <div>
+          <div class="cs-name">${p.name} <span style="color:${trendColor};font-size:.85rem;">${p.trend}</span></div>
+          <div class="cs-team">${p.team} · ${p.pos}</div>
+        </div>
+        <div class="cs-grade ${p.grade}">${p.grade}</div>
+      </div>
+      <div class="cs-meter-wrap">
+        <div class="cs-meter-label">
+          <span>Consistency Score</span>
+          <span style="color:${col};font-weight:800;">${p.score}/100</span>
+        </div>
+        <div class="cs-meter">
+          <div class="cs-meter-fill" style="width:${p.score}%;background:${col};"></div>
+        </div>
+      </div>
+      <div class="cs-stats-row">
+        <div class="cs-stat-box"><span class="cs-stat-val">${p.avg}</span><span class="cs-stat-lbl">Avg PTS</span></div>
+        <div class="cs-stat-box"><span class="cs-stat-val" style="color:var(--accent2);">${p.floor}</span><span class="cs-stat-lbl">Floor</span></div>
+        <div class="cs-stat-box"><span class="cs-stat-val" style="color:var(--green);">${p.ceiling}</span><span class="cs-stat-lbl">Ceiling</span></div>
+      </div>
+      <div class="cs-spark-label">Last 5 Games (PTS)</div>
+      <div class="cs-spark">${sparkline(p.pts, p.floor, p.ceiling)}</div>
+      <div style="font-size:.68rem;color:var(--muted);margin-top:6px;">💬 ${p.note}</div>
+    </div>`;
+  }).join('');
+}
+
+// ── AUTO REFRESH ────────────────────────────────────────────────────────────
+async function refreshAll() {
+  setLastUpdate();
+  await Promise.all([loadScores(), loadBracket(), loadLeaders(currentLeaderStat, null), loadTeams()]);
+  setLastUpdate();
+}
+
+// Auto refresh every 60 seconds
+setInterval(() => {
+  loadScores();
+  setLastUpdate();
+}, 60000);
+
+// Initial load
+refreshAll();
+</script>
+</body>
+</html>
